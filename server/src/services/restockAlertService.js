@@ -100,7 +100,7 @@ export async function triggerRestockAlertsForVariants(variantIds = []) {
 
   if (aErr || !alerts || alerts.length === 0) return { notified: 0 };
 
-  const storefrontBase = (env.STOREFRONT_URL || 'https://the-bear-company.vercel.app').replace(/\/+$/, '');
+  const storefrontBase = ((env.STOREFRONT_URL && !env.STOREFRONT_URL.includes('localhost')) ? env.STOREFRONT_URL : 'https://the-bear-company-j8v6.vercel.app').replace(/\/+$/, '');
   let notified = 0;
 
   for (const alert of alerts) {
