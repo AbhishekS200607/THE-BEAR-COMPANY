@@ -27,6 +27,17 @@
   <link rel="stylesheet" href="/src/styles/global.css" />
 </head>
 <body class="bg-surface font-body-md text-on-surface antialiased">
+  <!-- Initial App Circle Loader -->
+  <div id="app-loader" aria-label="Loading BEAR" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#ffffff;transition:opacity 0.28s ease;">
+    <div style="width:36px;height:36px;border-radius:50%;border:2.5px solid #e4e4e7;border-top-color:#111111;animation:bearCircleSpin 0.75s linear infinite;"></div>
+    <span style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.18em;color:#111111;">BEAR.</span>
+  </div>
+  <style>
+    @keyframes bearCircleSpin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+
   <div id="site-header"></div>
   <main id="page-content" role="main" class="min-h-screen"></main>
   <div id="site-footer"></div>

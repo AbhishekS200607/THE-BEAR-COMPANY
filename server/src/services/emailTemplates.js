@@ -530,40 +530,45 @@ export function renderShipmentDispatchedEmail({
   const safeTrackUrl = escapeHtml(primaryTrackUrl);
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="color-scheme: light; supported-color-schemes: light;">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
   <title>BEAR — Your order has shipped.</title>
+  <style>
+    :root { color-scheme: light; supported-color-schemes: light; }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #F6F1E8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #18181B; -webkit-font-smoothing: antialiased;">
+<body bgcolor="#F6F1E8" style="margin: 0; padding: 0; background-color: #F6F1E8; color: #18181B; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
   <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">
     Your BEAR order ${safeOrderNumber} has been dispatched via ${safeCarrier} (${safeAwb}).
   </div>
-  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F6F1E8;">
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F1E8" style="background-color: #F6F1E8; color: #18181B;">
     <tr>
-      <td align="center" style="padding: 32px 16px;">
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E5DFD3;">
+      <td align="center" bgcolor="#F6F1E8" style="padding: 32px 16px; background-color: #F6F1E8; color: #18181B;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#FFFFFF" style="max-width: 600px; background-color: #FFFFFF; color: #18181B; border: 1px solid #E5DFD3;">
           <tr>
-            <td style="padding: 40px 32px 36px 32px;">
-              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+            <td bgcolor="#FFFFFF" style="padding: 40px 32px 36px 32px; background-color: #FFFFFF; color: #18181B;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#FFFFFF" style="background-color: #FFFFFF; color: #18181B;">
                 <!-- BEAR. Wordmark -->
                 <tr>
-                  <td style="padding-bottom: 28px; font-size: 24px; font-weight: 900; letter-spacing: -0.03em; color: #111111; line-height: 1;">
+                  <td bgcolor="#FFFFFF" style="padding-bottom: 28px; background-color: #FFFFFF; font-size: 24px; font-weight: 900; letter-spacing: -0.03em; color: #111111; line-height: 1;">
                     BEAR.
                   </td>
                 </tr>
 
                 <!-- Eyebrow -->
                 <tr>
-                  <td style="padding-bottom: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #52525B;">
+                  <td bgcolor="#FFFFFF" style="padding-bottom: 10px; background-color: #FFFFFF; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #52525B;">
                     SHIPPING UPDATE
                   </td>
                 </tr>
 
                 <!-- Headline -->
                 <tr>
-                  <td style="padding-bottom: 10px;">
+                  <td bgcolor="#FFFFFF" style="padding-bottom: 10px; background-color: #FFFFFF; color: #18181B;">
                     <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: #18181B;">
                       Your order has shipped.
                     </h1>
@@ -572,30 +577,30 @@ export function renderShipmentDispatchedEmail({
 
                 <!-- Subtext -->
                 <tr>
-                  <td style="padding-bottom: 28px; font-size: 15px; line-height: 22px; color: #3F3F46;">
+                  <td bgcolor="#FFFFFF" style="padding-bottom: 28px; background-color: #FFFFFF; font-size: 15px; line-height: 22px; color: #3F3F46;">
                     Your BEAR order is on its way.
                   </td>
                 </tr>
 
                 <!-- Pale Cream Details Panel -->
                 <tr>
-                  <td style="padding-bottom: 30px;">
-                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #FBF8F2; border: 1px solid #E8E1D5; border-radius: 10px;">
+                  <td bgcolor="#FFFFFF" style="padding-bottom: 30px; background-color: #FFFFFF;">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#FBF8F2" style="background-color: #FBF8F2; color: #18181B; border: 1px solid #E8E1D5; border-radius: 10px;">
                       <tr>
-                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Order</td>
-                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeOrderNumber}</td>
+                        <td bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Order</td>
+                        <td align="right" bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeOrderNumber}</td>
                       </tr>
                       <tr>
-                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Courier</td>
-                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeCarrier}</td>
+                        <td bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Courier</td>
+                        <td align="right" bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeCarrier}</td>
                       </tr>
                       <tr>
-                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Consignment number</td>
-                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeAwb}</td>
+                        <td bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Consignment number</td>
+                        <td align="right" bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeAwb}</td>
                       </tr>
                       <tr>
-                        <td style="padding: 16px 20px; font-size: 14px; color: #52525B;">Dispatched</td>
-                        <td align="right" style="padding: 16px 20px; font-size: 14px; font-weight: 700; color: #18181B;">${escapeHtml(safeDate)}</td>
+                        <td bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; font-size: 14px; color: #52525B;">Dispatched</td>
+                        <td align="right" bgcolor="#FBF8F2" style="padding: 16px 20px; background-color: #FBF8F2; font-size: 14px; font-weight: 700; color: #18181B;">${escapeHtml(safeDate)}</td>
                       </tr>
                     </table>
                   </td>
@@ -603,8 +608,8 @@ export function renderShipmentDispatchedEmail({
 
                 <!-- Single Black CTA Button -->
                 <tr>
-                  <td align="center" style="padding-bottom: 24px;">
-                    <a href="${safeTrackUrl}" target="_blank" style="display: inline-block; background-color: #111111; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 36px; border-radius: 9999px; line-height: 1.2;">
+                  <td align="center" bgcolor="#FFFFFF" style="padding-bottom: 24px; background-color: #FFFFFF;">
+                    <a href="${safeTrackUrl}" target="_blank" style="display: inline-block; background-color: #111111; border: 1px solid #111111; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 36px; border-radius: 9999px; line-height: 1.2;">
                       Track your order &rarr;
                     </a>
                   </td>
@@ -612,16 +617,16 @@ export function renderShipmentDispatchedEmail({
 
                 <!-- WhatsApp Support Note -->
                 <tr>
-                  <td align="center" style="padding-bottom: 28px; font-size: 13px; line-height: 20px; color: #52525B;">
+                  <td align="center" bgcolor="#FFFFFF" style="padding-bottom: 28px; background-color: #FFFFFF; font-size: 13px; line-height: 20px; color: #52525B;">
                     For order questions, use your existing WhatsApp conversation with BEAR.
                   </td>
                 </tr>
 
                 <!-- Divider + Footer -->
                 <tr>
-                  <td align="center" style="padding-top: 22px; border-top: 1px solid #E5DFD3; font-size: 12px; line-height: 19px; color: #52525B;">
+                  <td align="center" bgcolor="#FFFFFF" style="padding-top: 22px; background-color: #FFFFFF; border-top: 1px solid #E5DFD3; font-size: 12px; line-height: 19px; color: #52525B;">
                     <div style="font-weight: 700; color: #18181B; margin-bottom: 2px;">BEAR Performance Wear</div>
-                    <div>Ambalapuzha, Alappuzha, Kerala &middot; 688561</div>
+                    <div style="color: #52525B;">Ambalapuzha, Alappuzha, Kerala &middot; 688561</div>
                   </td>
                 </tr>
               </table>

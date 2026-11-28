@@ -363,8 +363,17 @@ function init() {
   window.addEventListener('focus', handleTabFocusRevalidate);
   document.addEventListener('visibilitychange', handleTabFocusRevalidate);
 
-  // 6. Initial route execution
-  router();
+  // 6. Initial route execution & dismiss initial circle loader
+  const dismissAppLoader = () => {
+    const loader = document.getElementById('app-loader');
+    if (!loader || loader.dataset.dismissed) return;
+    loader.dataset.dismissed = '1';
+    loader.style.opacity = '0';
+    loader.style.pointerEvents = 'none';
+    setTimeout(() => loader.remove(), 300);
+  };
+  setTimeout(dismissAppLoader, 2500);
+  Promise.resolve(router()).finally(dismissAppLoader);
 
   // 7. Boot all animations
   initAnimations();
