@@ -533,12 +533,44 @@ export async function getOrderTimeline(orderId) {
   return [];
 }
 
-export async function openBatchPackingSlips(orderIds = []) {
-  const q = orderIds.length > 0 ? `?ids=${encodeURIComponent(orderIds.join(','))}` : '';
+export async function openBatchPackingSlips(orderIds = [], opts = {}) {
+  const params = new URLSearchParams();
+  if (orderIds.length > 0) params.set('ids', orderIds.join(','));
+  if (opts?.deliveryFee !== undefined && opts.deliveryFee !== null && opts.deliveryFee !== '') {
+    params.set('deliveryFee', String(opts.deliveryFee));
+  }
+  const q = params.toString() ? `?${params.toString()}` : '';
   const printUrl = `${BASE}/fulfillment/packing-slips${q}`;
-  const win = window.open(printUrl, '_blank');
+  const win = window.open('', '_blank');
   if (!win) {
     alert('Pop-up blocked. Please allow pop-ups for this site to print packing slips.');
+    return;
+  }
+
+  win.document.write('<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;">Loading packing slip...</body></html>');
+  win.document.close();
+
+  try {
+    const token = await getAccessToken();
+    const res = await fetch(printUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => null);
+      const msg = errJson?.error?.message || `Failed to load packing slip (HTTP ${res.status})`;
+      win.document.open();
+      win.document.write(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;color:#b91c1c;">${msg}</body></html>`);
+      win.document.close();
+      return;
+    }
+    const html = await res.text();
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  } catch (err) {
+    win.document.open();
+    win.document.write(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;color:#b91c1c;">Failed to load packing slip: ${err.message}</body></html>`);
+    win.document.close();
   }
 }
 

@@ -119,7 +119,9 @@ export async function handlePrintBatchPackingSlips(req, res, next) {
     } else if (req.query.ids) {
       orderIds = String(req.query.ids).split(',').map((s) => s.trim()).filter(Boolean);
     }
-    const html = await renderBatchPackingSlipsHtml(orderIds);
+    const rawFee = req.query.deliveryFee ?? req.body?.deliveryFee;
+    const deliveryFee = rawFee !== undefined && rawFee !== '' ? Number(rawFee) : undefined;
+    const html = await renderBatchPackingSlipsHtml(orderIds, { deliveryFee });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.send(html);
   } catch (err) {

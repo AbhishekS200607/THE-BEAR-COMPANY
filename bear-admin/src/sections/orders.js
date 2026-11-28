@@ -611,6 +611,11 @@ function openOrderModal(order, onUpdate) {
         </div>
 
         <div>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Delivery Charge (₹, Optional)</label>
+          <input id="m-delivery-fee" type="number" min="0" step="1" class="admin-input" placeholder="e.g. 60 (leave blank for 0)" value="${order.deliveryFee != null ? order.deliveryFee : ''}" />
+        </div>
+
+        <div>
           <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Admin Internal Notes</label>
           <textarea id="m-notes" class="admin-input" rows="2" style="resize:none;" placeholder="Notes regarding customer or fulfillment...">${order.adminNotes || ''}</textarea>
         </div>
@@ -647,6 +652,8 @@ function openOrderModal(order, onUpdate) {
     let trackingUrl = overlay.querySelector('#m-tracking-url').value.trim() || null;
     const dispatchDateVal = overlay.querySelector('#m-dispatch-date')?.value;
     const dispatchedAt = dispatchDateVal ? new Date(dispatchDateVal).toISOString() : undefined;
+    const deliveryFeeRaw = overlay.querySelector('#m-delivery-fee')?.value;
+    const deliveryFee = deliveryFeeRaw !== '' && deliveryFeeRaw != null ? Number(deliveryFeeRaw) : 0;
     const adminNotes = overlay.querySelector('#m-notes').value.trim() || null;
 
     try {
@@ -655,6 +662,7 @@ function openOrderModal(order, onUpdate) {
         carrierName,
         trackingNumber,
         trackingUrl,
+        deliveryFee,
         ...(dispatchedAt ? { dispatchedAt } : {}),
         adminNotes,
       });

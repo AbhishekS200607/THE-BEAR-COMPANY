@@ -63,10 +63,16 @@ export function render(container) {
     const allUnavailable = cart.length > 0 && availableItems.length === 0 && unavailableEntries.length > 0;
     const lookupFailed = cart.length > 0 && !availabilityState.loading && !availabilityState.ok;
 
+    const isProductInStock = (p) =>
+      Boolean(p && !p.isComingSoon && !p.isStockout && Array.isArray(p.sizes) && p.sizes.some((s) => s.available));
+
     const cartProductIds = new Set(cart.map((i) => i.id));
-    let recommendations = activeProducts.filter((p) => p.mode === mode && !cartProductIds.has(p.id));
+    let recommendations = activeProducts.filter((p) => isProductInStock(p) && p.mode === mode && !cartProductIds.has(p.id));
     if (recommendations.length < 4) {
-      recommendations = activeProducts.filter((p) => !cartProductIds.has(p.id));
+      const extra = activeProducts.filter(
+        (p) => isProductInStock(p) && !cartProductIds.has(p.id) && !recommendations.some((r) => r.id === p.id)
+      );
+      recommendations = [...recommendations, ...extra];
     }
     const displayedRecommendations = recommendations.slice(0, 4);
 

@@ -88,11 +88,17 @@ export function mount(container) {
     const allUnavailable = cart.length > 0 && availabilityState.ok && availableItems.length === 0 && unavailableEntries.length > 0;
     const lookupFailed = cart.length > 0 && !availabilityState.ok;
 
-    // Filter recommended in-stock products from active live catalogue (exclude Coming Soon items from Quick Add)
+    // Filter recommended in-stock products from active live catalogue (exclude Out of Stock & Coming Soon)
+    const isProductInStock = (p) =>
+      Boolean(p && !p.isComingSoon && !p.isStockout && Array.isArray(p.sizes) && p.sizes.some((s) => s.available));
+
     const cartProductIds = new Set(cart.map((i) => i.id));
-    let recommendations = activeProducts.filter((p) => !p.isComingSoon && p.mode === mode && !cartProductIds.has(p.id));
+    let recommendations = activeProducts.filter((p) => isProductInStock(p) && p.mode === mode && !cartProductIds.has(p.id));
     if (recommendations.length < 3) {
-      recommendations = activeProducts.filter((p) => !p.isComingSoon && !cartProductIds.has(p.id));
+      const extra = activeProducts.filter(
+        (p) => isProductInStock(p) && !cartProductIds.has(p.id) && !recommendations.some((r) => r.id === p.id)
+      );
+      recommendations = [...recommendations, ...extra];
     }
     const displayedRecommendations = recommendations.slice(0, 3);
 
@@ -360,13 +366,15 @@ export function mount(container) {
       btn.addEventListener('click', () => {
         const pId = btn.dataset.id;
         const targetProduct = activeProducts.find((p) => p.id === pId);
-        if (targetProduct) {
-          const colour = targetProduct.colours?.[0]?.name || 'Standard';
-          const sizeObj = targetProduct.sizes?.find((s) => s.available) || targetProduct.sizes?.[0];
-          const size = sizeObj?.size || 'M';
-          addItem(targetProduct, colour, size, 1);
-          showToast(`Added ${targetProduct.name} to bag!`, 'success');
+        if (!targetProduct) return;
+        const sizeObj = targetProduct.sizes?.find((s) => s.available);
+        if (targetProduct.isStockout || targetProduct.isComingSoon || !sizeObj) {
+          showToast('This item is currently out of stock.', 'error');
+          return;
         }
+        const colour = targetProduct.colours?.[0]?.name || 'Standard';
+        addItem(targetProduct, colour, sizeObj.size, 1);
+        showToast(`Added ${targetProduct.name} to bag!`, 'success');
       });
     });
   }

@@ -91,7 +91,15 @@ export async function handleGetOrders(req, res, next) {
     }
 
     const { data, error } = await query;
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     const formatted = (data || []).map((o) => {
       const addressParts = [
@@ -109,6 +117,7 @@ export async function handleGetOrders(req, res, next) {
         customerName: o.customer_name,
         customerPhone: o.customer_phone,
         shippingAddress: addressParts.join(', '),
+        deliveryFee: o.delivery_fee_paise != null ? o.delivery_fee_paise / 100 : null,
         totalAmount: (o.total_paise || 0) / 100,
         carrierName: o.carrier_name || null,
         trackingNumber: o.tracking_number || null,
@@ -138,12 +147,12 @@ export async function handleGetOrders(req, res, next) {
 export async function handleUpdateOrderStatus(req, res, next) {
   try {
     const { id } = req.params;
-    const { status, carrierName, trackingNumber, trackingUrl, dispatchedAt, adminNotes } = req.body;
+    const { status, carrierName, trackingNumber, trackingUrl, dispatchedAt, deliveryFee, adminNotes } = req.body;
 
     // Fetch current order to handle atomic inventory state machine transitions
     const { data: currentOrder, error: fetchErr } = await supabaseAdmin
       .from('orders')
-      .select('id, status, reservation_released_at, reservation_expires_at')
+      .select('id, status, subtotal_paise, discount_paise, reservation_released_at, reservation_expires_at')
       .eq('id', id)
       .single();
 
@@ -195,6 +204,13 @@ export async function handleUpdateOrderStatus(req, res, next) {
       updates.dispatched_at = new Date().toISOString();
     }
     if (status === 'delivered') updates.delivered_at = new Date().toISOString();
+    if (deliveryFee !== undefined) {
+      const feePaise = deliveryFee === null || deliveryFee === '' ? 0 : Math.max(0, Math.round(Number(deliveryFee) * 100));
+      updates.delivery_fee_paise = feePaise;
+      const sub = Number(currentOrder?.subtotal_paise) || 0;
+      const disc = Number(currentOrder?.discount_paise) || 0;
+      updates.total_paise = Math.max(0, sub - disc + feePaise);
+    }
     if (adminNotes !== undefined) updates.admin_notes = adminNotes || null;
 
     let { data: updatedOrder, error } = await supabaseAdmin
@@ -214,7 +230,15 @@ export async function handleUpdateOrderStatus(req, res, next) {
         .single());
     }
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -388,7 +412,15 @@ export async function handleGetInventory(req, res, next) {
       `)
       .order('updated_at', { ascending: false });
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     const formatted = (data || []).map((i) => {
       const prodImages = i.product_variants?.products?.product_images || [];
@@ -433,7 +465,15 @@ export async function handleUpdateInventory(req, res, next) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -618,7 +658,15 @@ export async function handleGetAdminProducts(req, res, next) {
       `)
       .order('created_at', { ascending: false });
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     const formatted = (data || []).map((p) => {
       const rawVariants = p.product_variants || [];
@@ -920,7 +968,15 @@ export async function handleUpdateProduct(req, res, next) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     if (Array.isArray(variantSettings) && variantSettings.length > 0) {
       for (const vs of variantSettings) {
@@ -1213,7 +1269,15 @@ export async function handleArchiveProduct(req, res, next) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1349,7 +1413,15 @@ export async function handleUpdateCustomerNotes(req, res, next) {
       user_metadata: { admin_notes: notes || '' },
     });
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1412,7 +1484,15 @@ export async function handleCreateCategory(req, res, next) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1456,7 +1536,15 @@ export async function handleUpdateCategory(req, res, next) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1511,7 +1599,15 @@ export async function handleDeleteCategory(req, res, next) {
       .delete()
       .eq('id', id);
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1811,7 +1907,15 @@ export async function handleGetAuditLogs(req, res, next) {
       .order('created_at', { ascending: false })
       .limit(50);
 
-    if (error) throw error;
+    if (error) {
+      if (String(error.message || '').includes('orders_delivery_fee_paise_check')) {
+        const err = new Error('Database constraint orders_delivery_fee_paise_check restricts delivery_fee_paise to 0. Run migration 012_allow_positive_delivery_fee.sql in Supabase SQL Editor.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      throw error;
+    }
     return successResponse(res, data || []);
   } catch (err) {
     return next(err);

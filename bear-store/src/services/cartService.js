@@ -27,8 +27,17 @@ export function addItem(productOrItem, colour, size, quantity = 1) {
     });
   } else {
     // Product object + positional arguments
-    const chosenSize = size || (productOrItem?.sizes && productOrItem.sizes[0]?.size) || 'M';
+    if (productOrItem?.isStockout) {
+      return false;
+    }
+    const chosenSize = size || (productOrItem?.sizes && (productOrItem.sizes.find((s) => s.available)?.size || productOrItem.sizes[0]?.size)) || 'M';
     const chosenColour = colour || (productOrItem?.colours && productOrItem.colours[0]?.name) || 'Standard';
+    const matchedSizeEntry = Array.isArray(productOrItem?.sizes)
+      ? productOrItem.sizes.find((s) => String(s.size || '').trim().toLowerCase() === String(chosenSize).trim().toLowerCase())
+      : null;
+    if (matchedSizeEntry && matchedSizeEntry.available === false && !productOrItem?.isPreorder) {
+      return false;
+    }
 
     // Resolve real Supabase variantId (strictly matching both colour and size against variants)
     let resolvedVariantId = productOrItem?.variantId || null;

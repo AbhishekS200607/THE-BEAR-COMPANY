@@ -13,15 +13,19 @@ function isPreorderOrder(order) {
   );
 }
 
+function isOrderReadyToShip(order) {
+  return (
+    order.status !== 'shipped' &&
+    (order.packing_status === 'ready_to_ship' || order.packing_status === 'packed')
+  );
+}
+
 function isOrderInToPack(order) {
+  if (isOrderReadyToShip(order)) return false;
   if (isPreorderOrder(order)) {
     return order.status === 'processing';
   }
   return order.status === 'confirmed' || order.status === 'processing';
-}
-
-function isOrderReadyToShip(order) {
-  return order.status === 'ready_to_ship' || order.status === 'packed';
 }
 
 function isOrderShipped(order) {
@@ -123,7 +127,7 @@ export async function getFulfillmentData(filters = {}) {
   } = filters;
 
   const normalizedTab = tab === 'processing' ? 'to_pack' : tab;
-  const activeStatuses = ['confirmed', 'processing', 'ready_to_ship', 'packed', 'shipped'];
+  const activeStatuses = ['confirmed', 'processing', 'shipped'];
   let allOrders = [];
 
   // Attempt 1: Fetch with full fulfillment schema columns
@@ -141,6 +145,9 @@ export async function getFulfillmentData(filters = {}) {
         delivery_city,
         delivery_state,
         delivery_pincode,
+        subtotal_paise,
+        discount_paise,
+        delivery_fee_paise,
         total_paise,
         carrier_name,
         tracking_number,
@@ -194,6 +201,9 @@ export async function getFulfillmentData(filters = {}) {
         delivery_city,
         delivery_state,
         delivery_pincode,
+        subtotal_paise,
+        discount_paise,
+        delivery_fee_paise,
         total_paise,
         carrier_name,
         tracking_number,
@@ -336,6 +346,7 @@ export async function getFulfillmentData(filters = {}) {
       deliveryCity: o.delivery_city || '',
       deliveryState: o.delivery_state || '',
       deliveryPincode: o.delivery_pincode || '',
+      deliveryFee: o.delivery_fee_paise != null ? o.delivery_fee_paise / 100 : null,
       totalAmount: (o.total_paise || 0) / 100,
       carrierName: o.carrier_name || null,
       trackingNumber: o.tracking_number || null,
@@ -409,7 +420,16 @@ export async function updateOrdersStatus(orderIds, newStatus, trackingData = {},
     throw new Error('Courier partner and consignment number are required to mark an order as shipped.');
   }
 
-  const updates = { status: newStatus };
+  const updates = {};
+  if (newStatus === 'ready_to_ship' || newStatus === 'packed') {
+    updates.status = 'processing';
+    updates.packing_status = 'ready_to_ship';
+  } else {
+    updates.status = newStatus;
+    if (newStatus === 'shipped') {
+      updates.dispatched_at = new Date().toISOString();
+    }
+  }
   if (carrierName) updates.carrier_name = carrierName;
   if (trackingNumber) updates.tracking_number = trackingNumber;
   if (trackingUrl) updates.tracking_url = trackingUrl;
@@ -566,7 +586,7 @@ function formatSlipDate(iso) {
   try {
     return new Date(iso).toLocaleDateString('en-IN', {
       day: 'numeric',
-      month: 'long',
+      month: 'short',
       year: 'numeric',
     });
   } catch {
@@ -574,9 +594,198 @@ function formatSlipDate(iso) {
   }
 }
 
-export async function renderBatchPackingSlipsHtml(orderIds = []) {
+function formatInrPaise(paise) {
+  const num = Number(paise) || 0;
+  const rupees = num / 100;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: num % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(rupees);
+}
+
+export function renderOrderSummarySlipsHtml(orders = [], lookup = { variantById: new Map(), variantBySku: new Map(), productById: new Map() }) {
+  const list = Array.isArray(orders) ? orders : [];
+  if (list.length === 0) {
+    return '<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;background:#FBF8F2;color:#111;"><h2>BEAR.</h2><p>No orders selected for printing.</p></body></html>';
+  }
+
+  const slipsHtml = list.map((o) => {
+    const items = o.order_items || [];
+    const isSow =
+      o.brand === 'SOW' ||
+      items.some((i) => resolveItemProductMeta(i, lookup).mode === 'sow');
+    const brandName = isSow ? 'SOW' : 'BEAR';
+    const brandHeading = `${brandName}.`;
+
+    const computedItemsSubtotal = items.reduce((sum, i) => {
+      const linePaise =
+        i.total_price_paise != null
+          ? Number(i.total_price_paise)
+          : (Number(i.unit_price_paise) || 0) * (Number(i.quantity) || 1);
+      return sum + linePaise;
+    }, 0);
+
+    const itemsSubtotalPaise =
+      o.subtotal_paise != null ? Number(o.subtotal_paise) : computedItemsSubtotal;
+    const discountPaise = Number(o.discount_paise) || 0;
+    const isDeliveryPending =
+      o.delivery_fee_paise === null ||
+      o.delivery_fee_paise === undefined ||
+      o.delivery_pending === true;
+    const deliveryPaise = isDeliveryPending ? 0 : Number(o.delivery_fee_paise) || 0;
+
+    const finalTotalPaise =
+      o.total_paise != null
+        ? Number(o.total_paise)
+        : Math.max(0, itemsSubtotalPaise - discountPaise + deliveryPaise);
+
+    const pendingSubtotalPaise = Math.max(0, itemsSubtotalPaise - discountPaise);
+
+    return `
+    <div class="slip">
+      <div class="slip-header">
+        <div class="brand">${brandHeading}</div>
+        <div class="doc-title">ORDER SUMMARY</div>
+        <div class="doc-meta">Order ${escapeHtml(o.order_number)}</div>
+        <div class="doc-meta">${escapeHtml(formatSlipDate(o.created_at))}</div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th class="col-product">PRODUCT</th>
+            <th class="col-qty">QTY</th>
+            <th class="col-amount">AMOUNT</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((i) => {
+            const linePaise =
+              i.total_price_paise != null
+                ? Number(i.total_price_paise)
+                : (Number(i.unit_price_paise) || 0) * (Number(i.quantity) || 1);
+            const variantMeta = [i.colour_name, i.size].filter(Boolean).join(' / ');
+            return `
+            <tr>
+              <td class="col-product">
+                <div class="product-name">${escapeHtml(i.product_name)}</div>
+                ${variantMeta ? `<div class="product-variant">${escapeHtml(variantMeta)}</div>` : ''}
+              </td>
+              <td class="col-qty">${Number(i.quantity) || 1}</td>
+              <td class="col-amount">${escapeHtml(formatInrPaise(linePaise))}</td>
+            </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+
+      <div class="totals-wrap">
+        <table class="totals-table">
+          <tbody>
+            <tr>
+              <td class="totals-label">Items subtotal</td>
+              <td class="totals-val">${escapeHtml(formatInrPaise(itemsSubtotalPaise))}</td>
+            </tr>
+            ${discountPaise > 0 ? `
+            <tr>
+              <td class="totals-label">Discount</td>
+              <td class="totals-val">-${escapeHtml(formatInrPaise(discountPaise))}</td>
+            </tr>
+            ` : ''}
+            ${isDeliveryPending ? `
+            <tr>
+              <td colspan="2" class="totals-note">Delivery charge to be confirmed</td>
+            </tr>
+            <tr class="totals-final-row">
+              <td class="totals-final-label">Items subtotal</td>
+              <td class="totals-final-val">${escapeHtml(formatInrPaise(pendingSubtotalPaise))}</td>
+            </tr>
+            ` : `
+            ${deliveryPaise > 0 ? `
+            <tr>
+              <td class="totals-label">Delivery charge</td>
+              <td class="totals-val">${escapeHtml(formatInrPaise(deliveryPaise))}</td>
+            </tr>
+            ` : ''}
+            <tr class="totals-final-row">
+              <td class="totals-final-label">TOTAL</td>
+              <td class="totals-final-val">${escapeHtml(formatInrPaise(finalTotalPaise))}</td>
+            </tr>
+            `}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="slip-footer">
+        <div class="thank-you">Thank you for shopping with ${brandName}.</div>
+        <div class="origin">Ambalapuzha, Alappuzha, Kerala &middot; 688561.</div>
+      </div>
+    </div>
+    `;
+  }).join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Order Summary${list.length > 1 ? `s (${list.length})` : list[0] ? ` — ${escapeHtml(list[0].order_number)}` : ''}</title>
+  <style>
+    @page { size: A5 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background-color: #EFEAE0; color: #111111; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 10.5px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+    .no-print { padding: 10px 14px; background: #111111; color: #FFFFFF; text-align: center; font-size: 12px; font-weight: 600; }
+    .no-print button { margin-left: 10px; padding: 5px 14px; background: #FFFFFF; color: #111111; border: none; border-radius: 4px; font-weight: 700; cursor: pointer; }
+    .slip { width: 148mm; min-height: 210mm; margin: 14px auto; padding: 14mm 12mm; background-color: #FBF8F2; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08); page-break-after: always; break-after: page; }
+    .slip:last-child { page-break-after: auto; break-after: auto; }
+    .slip-header { text-align: center; margin-bottom: 18px; }
+    .brand { font-size: 26px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; color: #111111; margin-bottom: 12px; }
+    .doc-title { font-size: 12.5px; font-weight: 800; letter-spacing: 0.08em; color: #111111; margin-bottom: 5px; }
+    .doc-meta { font-size: 11px; color: #27272A; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    th { padding: 7px 4px; border-top: 1px solid #111111; border-bottom: 1px solid #111111; font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #111111; }
+    td { padding: 8px 4px; border-bottom: 1px solid #D6D0C4; vertical-align: top; color: #111111; }
+    tbody tr:last-child td { border-bottom: 1px solid #111111; }
+    .col-product { text-align: left; width: 62%; }
+    .col-qty { text-align: center; width: 14%; }
+    .col-amount { text-align: right; width: 24%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .product-name { font-weight: 700; font-size: 11px; color: #111111; }
+    .product-variant { font-size: 10px; color: #3F3F46; margin-top: 2px; }
+    .totals-wrap { margin-top: 8px; display: flex; justify-content: flex-end; break-inside: avoid; page-break-inside: avoid; }
+    .totals-table { width: 60%; min-width: 180px; }
+    .totals-table td { border-bottom: none; padding: 3px 4px; font-size: 10.5px; }
+    .totals-label { text-align: left; color: #27272A; }
+    .totals-val { text-align: right; color: #111111; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals-note { text-align: right; color: #3F3F46; font-size: 9.5px; padding-top: 4px; padding-bottom: 4px; }
+    .totals-final-row td { border-top: 1px solid #111111; border-bottom: 1px solid #111111; padding: 6px 4px; font-size: 12.5px; font-weight: 800; color: #111111; }
+    .totals-final-label { text-align: left; }
+    .totals-final-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .slip-footer { text-align: center; margin-top: 24px; break-inside: avoid; page-break-inside: avoid; }
+    .thank-you { font-size: 11px; font-weight: 700; color: #111111; margin-bottom: 3px; }
+    .origin { font-size: 10px; color: #3F3F46; }
+    @media print {
+      html, body { background-color: #FBF8F2; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .no-print { display: none !important; }
+      .slip { width: 100%; min-height: auto; padding: 0; margin: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    ORDER SUMMARY${list.length > 1 ? `S (${list.length} ORDERS)` : ''}
+    <button onclick="window.print()">Print / Save PDF</button>
+  </div>
+  ${slipsHtml}
+</body>
+</html>`;
+}
+
+export async function renderBatchPackingSlipsHtml(orderIds = [], options = {}) {
   if (!Array.isArray(orderIds) || orderIds.length === 0) {
-    return '<html><body><div style="font-family:sans-serif;padding:24px;"><h2>BEAR.</h2><p>No orders selected for printing.</p></div></body></html>';
+    return renderOrderSummarySlipsHtml([]);
   }
 
   const { data: orders } = await supabaseAdmin
@@ -584,12 +793,10 @@ export async function renderBatchPackingSlipsHtml(orderIds = []) {
     .select(`
       id,
       order_number,
-      customer_name,
-      delivery_line1,
-      delivery_line2,
-      delivery_city,
-      delivery_state,
-      delivery_pincode,
+      subtotal_paise,
+      discount_paise,
+      delivery_fee_paise,
+      total_paise,
       created_at,
       order_items (
         variant_id,
@@ -597,127 +804,30 @@ export async function renderBatchPackingSlipsHtml(orderIds = []) {
         size,
         colour_name,
         sku,
-        quantity
+        quantity,
+        unit_price_paise,
+        total_price_paise
       )
     `)
     .in('id', orderIds);
 
-  const list = orders || [];
-  const lookup = await fetchProductLookupForOrders(list);
+  const overrideFee =
+    options?.deliveryFee !== undefined && Number.isFinite(Number(options.deliveryFee)) && Number(options.deliveryFee) >= 0
+      ? Math.round(Number(options.deliveryFee) * 100)
+      : null;
 
-  // Mark orders as printed
-  try {
-    await supabaseAdmin
-      .from('orders')
-      .update({ printed_at: new Date().toISOString() })
-      .in('id', orderIds);
-  } catch {}
-
-  const slipsHtml = list.map((o) => {
-    const items = o.order_items || [];
-    const isSow = items.some((i) => resolveItemProductMeta(i, lookup).mode === 'sow');
-    const brandHeading = isSow ? 'SOW.' : 'BEAR.';
-    const totalQty = items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
-
-    const cityState = [o.delivery_city, o.delivery_state].filter(Boolean).join(', ');
-    const cityLine = o.delivery_pincode
-      ? (cityState ? `${cityState} — ${o.delivery_pincode}` : o.delivery_pincode)
-      : cityState;
-
-    return `
-    <div class="slip">
-      <div class="header">
-        <div class="brand">${brandHeading}</div>
-        <div class="slip-title">PACKING SLIP</div>
-        <div class="order-meta">Order <strong>${escapeHtml(o.order_number)}</strong> &middot; ${escapeHtml(formatSlipDate(o.created_at))}</div>
-      </div>
-
-      <div class="ship-to">
-        <div class="section-label">Ship to</div>
-        <div class="customer-name">${escapeHtml(o.customer_name)}</div>
-        ${o.delivery_line1 ? `<div>${escapeHtml(o.delivery_line1)}</div>` : ''}
-        ${o.delivery_line2 ? `<div>${escapeHtml(o.delivery_line2)}</div>` : ''}
-        ${cityLine ? `<div>${escapeHtml(cityLine)}</div>` : ''}
-      </div>
-
-      <table>
-        <thead>
-          <tr>
-            <th class="col-pack">Pack</th>
-            <th>Product</th>
-            <th>Colour / Size</th>
-            <th>SKU</th>
-            <th class="col-qty">Qty</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${items.map((i) => `
-            <tr>
-              <td class="col-pack"><span class="check-box" aria-hidden="true"></span></td>
-              <td class="product-name">${escapeHtml(i.product_name)}</td>
-              <td>${escapeHtml(i.colour_name || '—')} / ${escapeHtml(i.size || '—')}</td>
-              <td class="sku">${escapeHtml(i.sku || '—')}</td>
-              <td class="col-qty">${Number(i.quantity) || 1}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-
-      <div class="total-row">Total items: ${totalQty}</div>
-
-      <div class="footer">
-        <div>Packed by: <span class="sign-line"></span></div>
-        <div>Date: <span class="sign-line"></span></div>
-      </div>
-    </div>
-    `;
-  }).join('');
-
-  return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Packing Slip${list.length > 1 ? `s (${list.length})` : list[0] ? ` — ${escapeHtml(list[0].order_number)}` : ''}</title>
-  <style>
-    @page { size: A5 portrait; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #000; margin: 0; padding: 0; background: #fff; font-size: 11px; line-height: 1.45; }
-    .no-print { padding: 10px 14px; background: #000; color: #fff; text-align: center; font-size: 12px; font-weight: 600; }
-    .no-print button { margin-left: 10px; padding: 5px 14px; background: #fff; color: #000; border: none; border-radius: 4px; font-weight: 700; cursor: pointer; }
-    .slip { page-break-after: always; padding: 8mm 6mm; max-width: 148mm; margin: 0 auto; }
-    .slip:last-child { page-break-after: avoid; }
-    .header { border-bottom: 1.5px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
-    .brand { font-size: 22px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.1; }
-    .slip-title { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; margin-top: 6px; }
-    .order-meta { font-size: 11px; margin-top: 3px; }
-    .ship-to { margin-bottom: 16px; font-size: 11.5px; }
-    .section-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 4px; }
-    .customer-name { font-weight: 700; font-size: 12.5px; margin-bottom: 1px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5px; }
-    th { text-align: left; padding: 6px 6px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; font-size: 10px; font-weight: 800; }
-    td { padding: 8px 6px; border-bottom: 1px solid #d4d4d4; vertical-align: middle; }
-    .col-pack { width: 42px; text-align: center; }
-    .col-qty { width: 38px; text-align: right; font-weight: 700; }
-    .product-name { font-weight: 600; }
-    .sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; }
-    .check-box { width: 17px; height: 17px; border: 1.5px solid #000; display: inline-block; vertical-align: middle; }
-    .total-row { font-weight: 800; font-size: 12px; margin-bottom: 18px; }
-    .footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 10.5px; padding-top: 8px; border-top: 1px solid #000; }
-    .sign-line { display: inline-block; width: 95px; border-bottom: 1px solid #000; vertical-align: baseline; }
-    @media print {
-      .no-print { display: none !important; }
-      .slip { padding: 0; max-width: none; }
+  const list = (orders || []).map((o) => {
+    if (overrideFee !== null && (!o.delivery_fee_paise || Number(o.delivery_fee_paise) === 0)) {
+      const sub = Number(o.subtotal_paise) || 0;
+      const disc = Number(o.discount_paise) || 0;
+      return {
+        ...o,
+        delivery_fee_paise: overrideFee,
+        total_paise: Math.max(0, sub - disc + overrideFee),
+      };
     }
-  </style>
-</head>
-<body>
-  <div class="no-print">
-    A5 PACKING SLIP${list.length > 1 ? `S (${list.length} ORDERS)` : ''}
-    <button onclick="window.print()">Print</button>
-  </div>
-  ${slipsHtml}
-</body>
-</html>
-  `;
+    return o;
+  });
+  const lookup = await fetchProductLookupForOrders(list);
+  return renderOrderSummarySlipsHtml(list, lookup);
 }

@@ -448,6 +448,25 @@ export function renderFulfillment(container) {
               />
             </div>
 
+            <div>
+              <label for="fc-delivery-fee-input" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Delivery Charge (₹, Optional)</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input
+                  id="fc-delivery-fee-input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="admin-input"
+                  placeholder="e.g. 60"
+                  value="${order.deliveryFee != null && order.deliveryFee > 0 ? order.deliveryFee : ''}"
+                  style="flex:1;"
+                />
+                <button id="fc-save-delivery-btn" type="button" class="admin-btn" style="padding:7px 12px;font-size:12px;">
+                  Save
+                </button>
+              </div>
+            </div>
+
             <p id="fc-dispatch-error" style="display:none;font-size:12px;color:var(--error-text);margin:0;"></p>
           </div>
 
@@ -532,8 +551,38 @@ export function renderFulfillment(container) {
       });
     });
 
-    // Single-order Print Slip
-    const printSingle = () => openBatchPackingSlips([order.id]);
+    // Save optional delivery charge helper
+    async function saveDeliveryFeeIfChanged(showNotification = false) {
+      const raw = drawerContent.querySelector('#fc-delivery-fee-input')?.value;
+      const fee = raw !== '' && raw != null ? Math.max(0, Number(raw)) : 0;
+      const prevFee = order.deliveryFee != null ? Number(order.deliveryFee) : 0;
+      if (fee === prevFee) return;
+      await updateOrderStatus(order.id, { status: order.status, deliveryFee: fee });
+      order.deliveryFee = fee;
+      if (showNotification) {
+        showToast(fee > 0 ? `Delivery charge ₹${fee} saved.` : 'Delivery charge cleared.');
+      }
+    }
+
+    drawerContent.querySelector('#fc-save-delivery-btn')?.addEventListener('click', async () => {
+      try {
+        await saveDeliveryFeeIfChanged(true);
+      } catch (err) {
+        showToast('Failed to save delivery charge: ' + err.message, true);
+      }
+    });
+
+    // Single-order Print Slip (auto-saves any entered delivery charge first, and passes it to slip renderer)
+    const printSingle = async () => {
+      const raw = drawerContent.querySelector('#fc-delivery-fee-input')?.value;
+      const fee = raw !== '' && raw != null ? Math.max(0, Number(raw)) : undefined;
+      try {
+        await saveDeliveryFeeIfChanged(false);
+      } catch {
+        // Even if DB constraint blocks persisting delivery_fee_paise yet, still pass it to the slip
+      }
+      openBatchPackingSlips([order.id], fee !== undefined ? { deliveryFee: fee } : {});
+    };
     drawerContent.querySelector('#fc-drawer-print-btn')?.addEventListener('click', printSingle);
     drawerContent.querySelector('#fc-drawer-print-footer-btn')?.addEventListener('click', printSingle);
 

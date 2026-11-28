@@ -75,6 +75,8 @@ const updateOrderStatusSchema = {
     carrierName: z.string().trim().optional().nullable(),
     trackingNumber: z.string().trim().optional().nullable(),
     trackingUrl: z.string().url().optional().nullable(),
+    dispatchedAt: z.string().optional().nullable(),
+    deliveryFee: z.number().min(0).optional().nullable(),
     adminNotes: z.string().trim().optional().nullable(),
   }),
 };
