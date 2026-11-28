@@ -197,12 +197,22 @@ export async function handleUpdateOrderStatus(req, res, next) {
     if (status === 'delivered') updates.delivered_at = new Date().toISOString();
     if (adminNotes !== undefined) updates.admin_notes = adminNotes || null;
 
-    const { data: updatedOrder, error } = await supabaseAdmin
+    let { data: updatedOrder, error } = await supabaseAdmin
       .from('orders')
       .update(updates)
       .eq('id', id)
       .select()
       .single();
+
+    if (error && updates.delivered_at && String(error.message || '').includes('delivered_at')) {
+      const { delivered_at, ...fallbackUpdates } = updates;
+      ({ data: updatedOrder, error } = await supabaseAdmin
+        .from('orders')
+        .update(fallbackUpdates)
+        .eq('id', id)
+        .select()
+        .single());
+    }
 
     if (error) throw error;
 
