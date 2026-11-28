@@ -12,6 +12,7 @@ import { renderShipping } from './sections/shipping.js';
 import { renderCustomers } from './sections/customers.js';
 import { renderDiscounts } from './sections/discounts.js';
 import { renderPromotions } from './sections/promotions.js';
+import { renderHomepageHero } from './sections/homepageHero.js';
 import { renderNotifications } from './sections/notifications.js';
 import { renderStaff } from './sections/staff.js';
 import { renderSettings } from './sections/settings.js';
@@ -34,6 +35,7 @@ const SECTIONS = {
   customers:     { label: 'Customers',          icon: 'customers',     render: renderCustomers, role: 'admin' },
   discounts:     { label: 'Coupons',            icon: 'discounts',     render: renderDiscounts, role: 'admin' },
   promotions:    { label: 'Promotions',         icon: 'promotions',    render: renderPromotions, role: 'admin' },
+  'homepage-hero': { label: 'Homepage Hero',    icon: 'promotions',    render: renderHomepageHero, role: 'admin' },
   settings:      { label: 'Store Settings',     icon: 'settings',      render: renderSettings, role: 'super_admin' },
   staff:         { label: 'Staff & Audit Logs', icon: 'staff',         render: renderStaff, role: 'super_admin' },
 };
@@ -57,6 +59,7 @@ export function navigateAdmin(section, opts = {}) {
   closeMobileDrawer();
   loadActiveSection();
 }
+window.__navigateAdmin = navigateAdmin;
 
 async function init() {
   const authed = await isAuthenticated();
@@ -153,6 +156,7 @@ function renderShell() {
               </p>
               ${renderNavLink('discounts')}
               ${renderNavLink('promotions')}
+              ${renderNavLink('homepage-hero')}
             </div>
 
             ${currentAdmin.isSuperAdmin ? `
@@ -244,6 +248,7 @@ function renderShell() {
   startLiveClock();
   loadActiveSection();
 }
+window.__navigateAdmin = navigateAdmin;
 
 function renderNavLink(key) {
   const item = SECTIONS[key];

@@ -7,6 +7,7 @@ import heroBearImg from '../assets/hero/hero-bear.webp';
 import heroSowImg from '../assets/hero/hero-sow.webp';
 import { Icons } from '../utils/icons.js';
 import { buildResponsiveImageAttrs } from '../utils/imageUrl.js';
+import { API_V1 } from '../config/api.js';
 
 // Canonical asset URL resolver with static fallback support
 const resolveAsset = (imported, staticPath) => {
@@ -320,48 +321,84 @@ export async function render(container) {
     const coreDropsSection = page.querySelector('#core-drops-section');
 
     try {
-      const [activeProducts, newArrivalProducts, allActive] = await Promise.all([
+      const [activeProducts, newArrivalProducts, allActive, heroRes] = await Promise.all([
         getProducts(currentMode),
         getNewArrivals(currentMode),
         getAllActiveProducts(),
+        fetch(`${API_V1}/homepage-hero`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
+
+      const heroConfig = heroRes?.success && heroRes.data ? heroRes.data[currentMode] : null;
+      if (heroConfig) {
+        const bgImg = page.querySelector('#hero-bg-img');
+        const isMobileVp = window.innerWidth < 768;
+        const desiredBg = (isMobileVp && heroConfig.mobileHeroImage) ? heroConfig.mobileHeroImage : heroConfig.heroImage;
+        if (bgImg && desiredBg && bgImg.getAttribute('src') !== desiredBg) {
+          bgImg.src = desiredBg;
+        }
+        const hTitle = page.querySelector('#hero-title');
+        if (hTitle && (heroConfig.headlineLine1 || heroConfig.headlineLine2)) {
+          hTitle.innerHTML = '';
+          const s1 = document.createElement('span');
+          s1.className = 'block';
+          s1.textContent = heroConfig.headlineLine1 || '';
+          const s2 = document.createElement('span');
+          s2.className = 'block';
+          s2.textContent = heroConfig.headlineLine2 || '';
+          hTitle.appendChild(s1);
+          hTitle.appendChild(s2);
+        }
+        const hSub = page.querySelector('#hero-subtitle');
+        if (hSub && heroConfig.description) hSub.textContent = heroConfig.description;
+        const hCta = page.querySelector('#hero-shop-collection-cta span:first-child');
+        if (hCta && heroConfig.ctaLabel) hCta.textContent = heroConfig.ctaLabel;
+      }
 
       const inStockProducts = activeProducts.filter((p) => !p.isComingSoon && !p.isPreorder && !p.isStockout);
       const preorderProducts = activeProducts.filter((p) => p.isPreorder);
       const comingSoonProducts = activeProducts.filter((p) => p.isComingSoon);
 
-      // Hydrate far-right Hero Product Preview Card from actual live listing
+      // Hydrate far-right Hero Product Preview Card from published hero settings + live product data
+      const previewSlot = page.querySelector('#hero-preview-slot');
       const previewCard = page.querySelector('#hero-preview-card');
       const previewImgWrap = page.querySelector('#hero-preview-img-wrap');
       const previewTitle = page.querySelector('#hero-preview-title');
       const previewStatus = page.querySelector('#hero-preview-status');
-      if (previewCard && activeProducts.length > 0) {
-        const targetPreview =
-          activeProducts.find((p) =>
-            isSow
-              ? p.name.toLowerCase().includes('good things take reps')
-              : p.name.toLowerCase().includes('warrior')
-          ) || activeProducts[0];
 
-        if (targetPreview) {
-          const previewColour = targetPreview.colours?.[0]?.name || 'Standard';
+      if (previewSlot && previewCard) {
+        const showBox = heroConfig ? heroConfig.showFeaturedProduct !== false : true;
+        const targetPreview = heroConfig
+          ? (allActive.find((p) => heroConfig.featuredProductId && p.id === heroConfig.featuredProductId) ||
+             allActive.find((p) => heroConfig.featuredProductSlug && p.slug === heroConfig.featuredProductSlug) ||
+             null)
+          : (activeProducts.find((p) =>
+              isSow
+                ? p.name.toLowerCase().includes('good things take reps')
+                : p.name.toLowerCase().includes('warrior')
+            ) || null);
+
+        if (!showBox || !targetPreview) {
+          previewSlot.classList.add('hidden');
+        } else {
+          previewSlot.classList.remove('hidden');
+          const previewColour = heroConfig?.featuredColour || targetPreview.colours?.[0]?.name || 'Standard';
           const colourGallery = targetPreview.imagesByColour?.[previewColour] || targetPreview.images || [];
-          // Prefer garment flat-lay/front photo from the listing
-          const previewImgUrl = colourGallery[2] || colourGallery[0] || targetPreview.images?.[0] || '';
+          const fallbackProductImg = targetPreview.primaryImageByColour?.[previewColour] || colourGallery[0] || targetPreview.images?.[0] || '';
+          const previewImgUrl = (heroConfig?.productBoxImage && heroConfig.productBoxImage.trim()) || fallbackProductImg;
           const previewImgAttrs = buildResponsiveImageAttrs(previewImgUrl, {
             widths: [200, 320, 480],
-            sizes: '(max-width: 768px) 96px, 190px',
+            sizes: '(max-width: 768px) 116px, 190px',
             defaultWidth: 320,
           });
           previewCard.setAttribute(
             'href',
-            `#product/${targetPreview.slug}${previewColour !== 'Standard' ? `?colour=${encodeURIComponent(previewColour)}` : ''}`
+            `#product/${targetPreview.slug}${previewColour && previewColour !== 'Standard' ? `?colour=${encodeURIComponent(previewColour)}` : ''}`
           );
           if (previewImgWrap && previewImgAttrs.src) {
-            previewImgWrap.className = 'w-full h-full';
-            previewImgWrap.innerHTML = `<img src="${previewImgAttrs.src}" ${previewImgAttrs.srcset ? `srcset="${previewImgAttrs.srcset}" sizes="${previewImgAttrs.sizes}"` : ''} alt="${targetPreview.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="eager" decoding="async" onerror="if(this.src!=='${previewImgAttrs.fallbackSrc}'){this.removeAttribute('srcset');this.src='${previewImgAttrs.fallbackSrc}';}" />`;
+            previewImgWrap.className = 'w-full h-full bg-[#E8DFD5]/80 flex items-center justify-center p-1';
+            previewImgWrap.innerHTML = `<img src="${previewImgAttrs.src}" ${previewImgAttrs.srcset ? `srcset="${previewImgAttrs.srcset}" sizes="${previewImgAttrs.sizes}"` : ''} alt="${targetPreview.name}" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" loading="eager" decoding="async" onerror="if(this.src!=='${previewImgAttrs.fallbackSrc}'){this.removeAttribute('srcset');this.src='${previewImgAttrs.fallbackSrc}';}" />`;
           }
-          if (previewTitle) previewTitle.textContent = targetPreview.name;
+          if (previewTitle) previewTitle.textContent = (heroConfig?.captionOverride && heroConfig.captionOverride.trim()) || targetPreview.name;
           if (previewStatus) {
             previewStatus.textContent = targetPreview.isComingSoon
               ? 'Coming Soon'
@@ -369,7 +406,7 @@ export async function render(container) {
               ? 'Preorder'
               : targetPreview.isStockout
               ? 'Out of stock'
-              : 'Available Now';
+              : 'In Stock';
           }
         }
       }

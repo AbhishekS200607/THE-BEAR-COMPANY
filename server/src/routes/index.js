@@ -10,7 +10,7 @@ import cronRoutes from './cronRoutes.js';
 import pincodeRoutes from './pincodeRoutes.js';
 import restockRoutes from './restockRoutes.js';
 import formRoutes from './formRoutes.js';
-import { fetchStoredPromotions } from '../services/storePersistence.js';
+import { fetchStoredPromotions, fetchStoredHomepageHero } from '../services/storePersistence.js';
 import { successResponse } from '../utils/response.js';
 
 const router = Router();
@@ -30,6 +30,17 @@ router.get('/promotions', async (req, res, next) => {
     const promos = await fetchStoredPromotions();
     res.set('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
     return successResponse(res, promos);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Public homepage hero settings endpoint (no-store so Admin publishes apply immediately)
+router.get('/homepage-hero', async (req, res, next) => {
+  try {
+    const hero = await fetchStoredHomepageHero();
+    res.set('Cache-Control', 'no-store, max-age=0, must-revalidate');
+    return successResponse(res, hero);
   } catch (err) {
     return next(err);
   }

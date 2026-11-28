@@ -12,6 +12,8 @@ import {
   deleteStoredCoupon,
   fetchStoredPromotions,
   saveStoredPromotions,
+  fetchStoredHomepageHero,
+  saveStoredHomepageHero,
   fetchStoredSettings,
   saveStoredSettings,
   getReadNotificationIds,
@@ -1621,6 +1623,32 @@ export async function handleSavePromotions(req, res, next) {
 }
 
 // ── 8. Settings ──────────────────────────────────────────────────────────────
+
+export async function handleGetHomepageHero(req, res, next) {
+  try {
+    const data = await fetchStoredHomepageHero();
+    return successResponse(res, data);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function handleSaveHomepageHero(req, res, next) {
+  try {
+    const saved = await saveStoredHomepageHero(req.body || {});
+    await logAdminAction({
+      adminId: req.user?.id,
+      action: 'UPDATE_HOMEPAGE_HERO',
+      targetEntity: 'store_settings',
+      targetId: req.user?.id,
+      changes: req.body || {},
+      ipAddress: req.ip,
+    });
+    return successResponse(res, saved, 200, 'Homepage Hero settings published');
+  } catch (err) {
+    return next(err);
+  }
+}
 
 export async function handleGetSettings(req, res, next) {
   try {

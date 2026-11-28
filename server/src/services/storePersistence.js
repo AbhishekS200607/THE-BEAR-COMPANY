@@ -408,6 +408,114 @@ export async function saveStoredPromotions(promotions) {
   return cachedPromotions;
 }
 
+// ── 2b. Homepage Hero Settings (Per-Brand BEAR & SOW) ───────────────────────
+
+const HOMEPAGE_HERO_FILE = path.join(DATA_DIR, 'homepage_hero.json');
+const DEFAULT_HOMEPAGE_HERO = {
+  bear: {
+    heroImage: '/assets/hero/hero-bear.webp',
+    mobileHeroImage: '',
+    headlineLine1: 'BUILT FOR',
+    headlineLine2: 'MORE.',
+    description: 'Oversized gymwear by BEAR.',
+    ctaLabel: 'Explore the Collection',
+    showFeaturedProduct: true,
+    featuredProductId: 'fc3e649c-6790-4043-8744-5c0d7e78fd06',
+    featuredProductSlug: 'bear-essential-oversized-tee-mw84dy88',
+    featuredProductName: 'Warrior Oversized Tee',
+    featuredColour: 'Beige',
+    productBoxImage: '/assets/hero/hero-box-bear.webp',
+    captionOverride: '',
+  },
+  sow: {
+    heroImage: '/assets/hero/hero-sow.webp',
+    mobileHeroImage: '',
+    headlineLine1: 'GOOD THINGS',
+    headlineLine2: 'TAKE REPS.',
+    description: 'Oversized gymwear from SOW.',
+    ctaLabel: 'Explore the Collection',
+    showFeaturedProduct: true,
+    featuredProductId: 'a4cf7b65-e340-4468-bd4f-fc5c4c0a6493',
+    featuredProductSlug: 'good-things-take-reps-oversized-tee',
+    featuredProductName: 'Good Things Take Reps Oversized Tee',
+    featuredColour: 'Sand Beige',
+    productBoxImage: '/assets/hero/hero-box-sow.webp',
+    captionOverride: '',
+  },
+};
+
+let cachedHomepageHero = safeReadJson(HOMEPAGE_HERO_FILE, DEFAULT_HOMEPAGE_HERO);
+
+function normalizeBrandHero(brand, raw = {}) {
+  const def = DEFAULT_HOMEPAGE_HERO[brand];
+  return {
+    heroImage: typeof raw.heroImage === 'string' && raw.heroImage.trim() ? raw.heroImage.trim() : def.heroImage,
+    mobileHeroImage: typeof raw.mobileHeroImage === 'string' ? raw.mobileHeroImage.trim() : def.mobileHeroImage,
+    headlineLine1: typeof raw.headlineLine1 === 'string' ? raw.headlineLine1.trim() : def.headlineLine1,
+    headlineLine2: typeof raw.headlineLine2 === 'string' ? raw.headlineLine2.trim() : def.headlineLine2,
+    description: typeof raw.description === 'string' ? raw.description.trim() : def.description,
+    ctaLabel: typeof raw.ctaLabel === 'string' && raw.ctaLabel.trim() ? raw.ctaLabel.trim() : def.ctaLabel,
+    showFeaturedProduct: raw.showFeaturedProduct !== undefined ? Boolean(raw.showFeaturedProduct) : def.showFeaturedProduct,
+    featuredProductId: typeof raw.featuredProductId === 'string' ? raw.featuredProductId.trim() : def.featuredProductId,
+    featuredProductSlug: typeof raw.featuredProductSlug === 'string' ? raw.featuredProductSlug.trim() : def.featuredProductSlug,
+    featuredProductName: typeof raw.featuredProductName === 'string' ? raw.featuredProductName.trim() : def.featuredProductName,
+    featuredColour: typeof raw.featuredColour === 'string' ? raw.featuredColour.trim() : def.featuredColour,
+    productBoxImage: typeof raw.productBoxImage === 'string' ? raw.productBoxImage.trim() : def.productBoxImage,
+    captionOverride: typeof raw.captionOverride === 'string' ? raw.captionOverride.trim() : def.captionOverride,
+  };
+}
+
+export async function fetchStoredHomepageHero() {
+  if (supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
+      .from('store_settings')
+      .select('value')
+      .eq('key', 'homepage_hero')
+      .maybeSingle();
+    if (error) {
+      if (IS_PRODUCTION) throw new Error(`Failed to fetch homepage hero settings: ${error.message}`);
+      console.warn('[storePersistence] Supabase homepage_hero fetch error, using local dev cache:', error.message);
+    } else if (data?.value) {
+      cachedHomepageHero = {
+        bear: normalizeBrandHero('bear', data.value.bear),
+        sow: normalizeBrandHero('sow', data.value.sow),
+      };
+      return cachedHomepageHero;
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+  return {
+    bear: normalizeBrandHero('bear', cachedHomepageHero.bear),
+    sow: normalizeBrandHero('sow', cachedHomepageHero.sow),
+  };
+}
+
+export async function saveStoredHomepageHero(heroPayload) {
+  const current = await fetchStoredHomepageHero();
+  const next = {
+    bear: normalizeBrandHero('bear', { ...current.bear, ...(heroPayload?.bear || {}) }),
+    sow: normalizeBrandHero('sow', { ...current.sow, ...(heroPayload?.sow || {}) }),
+  };
+
+  if (supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('store_settings').upsert({
+      key: 'homepage_hero',
+      value: next,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      throw new Error(`Failed to persist homepage hero settings: ${error.message}`);
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+
+  cachedHomepageHero = next;
+  safeWriteJson(HOMEPAGE_HERO_FILE, next);
+  return next;
+}
+
 // ── 3. Store Settings ────────────────────────────────────────────────────────
 
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');

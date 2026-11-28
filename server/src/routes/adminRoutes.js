@@ -30,6 +30,8 @@ import {
   handleDeleteDiscount,
   handleGetPromotions,
   handleSavePromotions,
+  handleGetHomepageHero,
+  handleSaveHomepageHero,
   handleGetSettings,
   handleSaveSettings,
   handleGetStaff,
@@ -278,10 +280,14 @@ router.post('/discounts', requirePermission(PERMISSIONS.MARKETING_WRITE), valida
 router.patch('/discounts/:id', requirePermission(PERMISSIONS.MARKETING_WRITE), validate(updateDiscountSchema), handleUpdateDiscount);
 router.delete('/discounts/:id', requirePermission(PERMISSIONS.MARKETING_WRITE), handleDeleteDiscount);
 
-// 7. Promotions
+// 7. Promotions & Homepage Hero
 router.get('/promotions', requirePermission(PERMISSIONS.MARKETING_READ), handleGetPromotions);
 router.put('/promotions', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSavePromotions);
 router.patch('/promotions', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSavePromotions);
+
+router.get('/homepage-hero', requirePermission(PERMISSIONS.MARKETING_READ), handleGetHomepageHero);
+router.put('/homepage-hero', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSaveHomepageHero);
+router.patch('/homepage-hero', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSaveHomepageHero);
 
 // 8. Settings (Super Admin Only)
 router.get('/settings', requireSuperAdmin, handleGetSettings);

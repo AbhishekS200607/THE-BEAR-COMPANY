@@ -344,6 +344,21 @@ export async function savePromotions(payload) {
   throw new Error(d?.error?.message || 'Failed to save promotions');
 }
 
+export async function getHomepageHero() {
+  const d = await apiFetch('/homepage-hero');
+  if (d?.success) return { hero: d.data, _error: null };
+  return { hero: {}, _error: d?.error?.message || 'Failed to load homepage hero settings' };
+}
+
+export async function saveHomepageHero(payload) {
+  const d = await apiFetch('/homepage-hero', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  if (d?.success) return { hero: d.data, success: true };
+  throw new Error(d?.error?.message || 'Failed to publish homepage hero settings');
+}
+
 // ── 7. Settings & Audit ───────────────────────────────────────────────────────
 
 export async function getSettings() {
