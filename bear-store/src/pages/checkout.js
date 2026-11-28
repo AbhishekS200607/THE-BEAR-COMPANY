@@ -935,6 +935,24 @@ export async function render(container) {
       waUrl = `https://wa.me/919605210198?text=${encodeURIComponent(waText)}`;
     }
 
+    // Persist pending order in sessionStorage and clear cart so returning/refreshing cannot create duplicates
+    const pendingSnapshot = {
+      order,
+      waUrl,
+      serverTotal,
+      serverDiscount,
+      fullName,
+      mobile,
+      address,
+      city,
+      state,
+      pincode,
+      couponCode: activeCoupon ? activeCoupon.code : null,
+      cartSnapshot: cart,
+    };
+    try { sessionStorage.setItem('bear_pending_checkout_order', JSON.stringify(pendingSnapshot)); } catch {}
+    setState({ cart: [] });
+
     // Open WhatsApp with popup-blocker fallback
     const waPopup = window.open(waUrl, '_blank', 'noopener,noreferrer');
     if (!waPopup || waPopup.closed || typeof waPopup.closed === 'undefined') {
@@ -1042,6 +1060,7 @@ export async function render(container) {
           whatsappUrl: waUrl,
         };
         try {
+          sessionStorage.removeItem('bear_pending_checkout_order');
           sessionStorage.setItem(`bear_order_receipt_${order.orderNumber}`, JSON.stringify(receiptData));
           sessionStorage.setItem('bear_last_order_ref', order.orderNumber);
         } catch { /* ignore quota */ }
@@ -1062,6 +1081,8 @@ export async function render(container) {
             await requestCancellation(order.orderNumber, 'Customer cancelled before WhatsApp verification', '', order.guestActionToken || '');
             showToast('Cancellation request recorded for this reservation.', 'info');
           }
+          try { sessionStorage.removeItem('bear_pending_checkout_order'); } catch {}
+          setState({ cart });
           window.location.hash = '#cart';
         } catch (err) {
           showToast(err.message || 'Could not cancel order. Please try again.', 'error');

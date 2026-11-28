@@ -482,6 +482,7 @@ export async function handleBulkImportInventory(req, res, next) {
     });
 
     clearProductCatalogCache();
+    triggerRestockAlertsForVariants(results.map((r) => r.variantId)).catch(() => {});
     return successResponse(res, {
       total: items.length,
       updatedCount: results.length,

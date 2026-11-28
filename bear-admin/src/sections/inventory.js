@@ -161,6 +161,164 @@ function openPreorderVariantModal(productsToMove, { onConfirm, onCancel }) {
   });
 }
 
+function openBulkStockModal(targetProducts, qtyMap, onDone) {
+  const rows = [];
+  for (const p of targetProducts) {
+    for (const v of (p.variants || [])) {
+      const live = qtyMap[v.variantId] || {};
+      rows.push({
+        productName: p.name,
+        variantId: v.variantId,
+        colour: v.colour,
+        size: v.size,
+        sku: v.sku,
+        qty: live.qty ?? v.quantityAvailable ?? 0,
+        reserved: live.reserved ?? v.quantityReserved ?? 0,
+        threshold: live.threshold ?? v.lowStockThreshold ?? 5,
+      });
+    }
+  }
+
+  if (rows.length === 0) {
+    showToast('No variants found on selected products.', 'error');
+    return;
+  }
+
+  const { overlay, panel, close } = openModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+      <div>
+        <h3 style="font-size:17px;font-weight:700;color:var(--text-main);">Bulk Edit &amp; Add Stock</h3>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">Update stock across ${rows.length} variant${rows.length === 1 ? '' : 's'} (${targetProducts.length} product${targetProducts.length === 1 ? '' : 's'}).</p>
+      </div>
+      <button type="button" id="bs-close" class="admin-btn" style="padding:4px 10px;">✕</button>
+    </div>
+
+    <!-- Quick Fill Controls -->
+    <div class="card" style="padding:10px 12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#FAFAFA;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input id="bs-add-val" type="number" class="admin-input" placeholder="+10" style="width:76px;padding:5px 8px;font-size:12.5px;" />
+        <button type="button" id="bs-add-btn" class="admin-btn" style="padding:5px 10px;font-size:12px;">+ Add to All</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input id="bs-set-val" type="number" min="0" class="admin-input" placeholder="25" style="width:76px;padding:5px 8px;font-size:12.5px;" />
+        <button type="button" id="bs-set-btn" class="admin-btn" style="padding:5px 10px;font-size:12px;">Set All To</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input id="bs-thresh-val" type="number" min="0" class="admin-input" placeholder="5" style="width:70px;padding:5px 8px;font-size:12.5px;" />
+        <button type="button" id="bs-thresh-btn" class="admin-btn" style="padding:5px 10px;font-size:12px;">Set Threshold</button>
+      </div>
+    </div>
+
+    <div id="bs-error" style="display:none;padding:10px 12px;margin-bottom:10px;border-radius:8px;background:var(--error-bg);color:var(--error-text);font-size:12.5px;font-weight:600;"></div>
+
+    <div class="table-scroll" style="max-height:50vh;overflow-y:auto;border:1px solid var(--border-subtle);border-radius:8px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Colour</th>
+            <th>Size</th>
+            <th>Reserved</th>
+            <th>New Stock</th>
+            <th>Threshold</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => `
+            <tr data-bs-row="${r.variantId}">
+              <td style="font-weight:600;font-size:12.5px;">${r.productName}</td>
+              <td style="font-size:12.5px;">${r.colour}</td>
+              <td style="font-weight:700;">${r.size}</td>
+              <td style="color:var(--text-secondary);">${r.reserved}</td>
+              <td>
+                <input type="number" min="${r.reserved}" max="99999" class="admin-input bs-qty-inp" data-vid="${r.variantId}" data-orig="${r.qty}" data-reserved="${r.reserved}" value="${r.qty}" style="width:88px;padding:4px 6px;font-size:12.5px;font-weight:700;" />
+              </td>
+              <td>
+                <input type="number" min="0" max="9999" class="admin-input bs-thresh-inp" data-vid="${r.variantId}" value="${r.threshold}" style="width:76px;padding:4px 6px;font-size:12.5px;" />
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button type="button" id="bs-cancel" class="admin-btn">Cancel</button>
+      <button type="button" id="bs-save" class="admin-btn primary">Save All Stock Changes</button>
+    </div>
+  `);
+  panel.style.maxWidth = '780px';
+
+  overlay.querySelector('#bs-close')?.addEventListener('click', close);
+  overlay.querySelector('#bs-cancel')?.addEventListener('click', close);
+
+  overlay.querySelector('#bs-add-btn')?.addEventListener('click', () => {
+    const delta = parseInt(overlay.querySelector('#bs-add-val')?.value || '', 10);
+    if (isNaN(delta)) return;
+    overlay.querySelectorAll('.bs-qty-inp').forEach((inp) => {
+      const cur = parseInt(inp.value || '0', 10) || 0;
+      const min = parseInt(inp.dataset.reserved || '0', 10) || 0;
+      inp.value = Math.max(min, cur + delta);
+    });
+  });
+
+  overlay.querySelector('#bs-set-btn')?.addEventListener('click', () => {
+    const val = parseInt(overlay.querySelector('#bs-set-val')?.value || '', 10);
+    if (isNaN(val) || val < 0) return;
+    overlay.querySelectorAll('.bs-qty-inp').forEach((inp) => {
+      const min = parseInt(inp.dataset.reserved || '0', 10) || 0;
+      inp.value = Math.max(min, val);
+    });
+  });
+
+  overlay.querySelector('#bs-thresh-btn')?.addEventListener('click', () => {
+    const val = parseInt(overlay.querySelector('#bs-thresh-val')?.value || '', 10);
+    if (isNaN(val) || val < 0) return;
+    overlay.querySelectorAll('.bs-thresh-inp').forEach((inp) => {
+      inp.value = val;
+    });
+  });
+
+  overlay.querySelector('#bs-save')?.addEventListener('click', async () => {
+    const errEl = overlay.querySelector('#bs-error');
+    const items = [];
+    for (const inp of overlay.querySelectorAll('.bs-qty-inp')) {
+      const vid = inp.dataset.vid;
+      const reserved = parseInt(inp.dataset.reserved || '0', 10) || 0;
+      const qty = parseInt(inp.value, 10);
+      const threshInp = overlay.querySelector(`.bs-thresh-inp[data-vid="${vid}"]`);
+      const thresh = parseInt(threshInp?.value ?? '5', 10);
+      if (isNaN(qty) || qty < reserved) {
+        if (errEl) {
+          errEl.textContent = `Stock cannot be below reserved (${reserved}) for variant ${vid}.`;
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+      items.push({
+        variantId: vid,
+        quantityAvailable: qty,
+        lowStockThreshold: isNaN(thresh) || thresh < 0 ? 5 : thresh,
+      });
+    }
+
+    const saveBtn = overlay.querySelector('#bs-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+    try {
+      await bulkImportInventory(items);
+      showToast(`Updated stock for ${items.length} variant(s).`);
+      close();
+      if (onDone) onDone();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Could not update bulk stock.';
+        errEl.style.display = 'block';
+      }
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save All Stock Changes'; }
+    }
+  });
+}
+
 export async function renderInventory(container, initialTab = 'all') {
   container.innerHTML = spinner();
 
@@ -286,6 +444,7 @@ export async function renderInventory(container, initialTab = 'all') {
             <button type="button" id="inv-deselect-btn" class="admin-btn" style="padding:4px 10px;font-size:12px;">Deselect</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="inv-bulk-stock-btn" class="admin-btn" style="padding:7px 12px;font-size:12.5px;">Bulk Edit / Add Stock</button>
             <select id="inv-bulk-target" class="admin-select" style="width:auto;">
               <option value="">Move selected to…</option>
               <option value="stockout">Stockout</option>
@@ -363,6 +522,10 @@ export async function renderInventory(container, initialTab = 'all') {
                 ${isExpanded ? `
                   <tr class="inv-variant-drawer" data-parent="${p.id}">
                     <td colspan="9" style="background:#FAFAFA;padding:12px 16px;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">Variants (${variants.length})</span>
+                        <button type="button" class="admin-btn inv-prod-bulk-stock" data-pid="${p.id}" style="padding:4px 10px;font-size:12px;">Bulk Edit / Add Stock</button>
+                      </div>
                       <div class="table-scroll" style="background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:8px;">
                         <table>
                           <thead>
@@ -606,6 +769,17 @@ export async function renderInventory(container, initialTab = 'all') {
     container.querySelector('#inv-export-btn')?.addEventListener('click', () => exportToExcel(inventory));
     container.querySelector('#inv-template-btn')?.addEventListener('click', () => downloadTemplate(inventory));
     container.querySelector('#inv-import-btn')?.addEventListener('click', () => openImportModal(inventory, () => renderInventory(container, activeTab)));
+
+    container.querySelector('#inv-bulk-stock-btn')?.addEventListener('click', () => {
+      const targets = allPublishedProducts.filter((p) => selectedIds.has(p.id));
+      openBulkStockModal(targets, qtyMap, () => renderInventory(container, activeTab));
+    });
+    container.querySelectorAll('.inv-prod-bulk-stock').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prod = allPublishedProducts.find((p) => p.id === btn.dataset.pid);
+        if (prod) openBulkStockModal([prod], qtyMap, () => renderInventory(container, activeTab));
+      });
+    });
 
     // Quick +/- and Edit Stock inside expanded rows
     container.querySelectorAll('.inv-dec, .inv-inc').forEach((btn) => {

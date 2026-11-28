@@ -355,8 +355,7 @@ function init() {
       routePath === 'home' ||
       routePath === 'collection' ||
       routePath.startsWith('product/') ||
-      routePath === 'cart' ||
-      routePath === 'checkout'
+      routePath === 'cart'
     ) {
       router({ preserveScroll: true });
     }
