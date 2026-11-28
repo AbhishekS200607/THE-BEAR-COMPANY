@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requirePermission, PERMISSIONS } from '../middleware/rbac.js';
 import { sensitiveRateLimiter } from '../middleware/rateLimiter.js';
 import {
   handleCreateOrder,
@@ -52,14 +53,14 @@ const validateCouponSchema = {
 // POST /api/v1/orders/validate-coupon - Server-side coupon verification
 router.post('/validate-coupon', sensitiveRateLimiter, validate(validateCouponSchema), handleValidateCoupon);
 
-// POST /api/v1/orders - Create an order request with inventory reservation
-router.post('/', sensitiveRateLimiter, optionalAuth, validate(createOrderSchema), handleCreateOrder);
+// POST /api/v1/orders - Authenticated order creation with inventory reservation
+router.post('/', sensitiveRateLimiter, requireAuth, validate(createOrderSchema), handleCreateOrder);
 
 // GET /api/v1/orders/track - Protected guest order tracking
 router.get('/track', sensitiveRateLimiter, validate(trackOrderSchema), handleTrackOrder);
 
-// POST /api/v1/orders/:id/confirm - Admin only confirmation (SEC-1 Fixed)
-router.post('/:id/confirm', requireAdmin, handleConfirmOrder);
+// POST /api/v1/orders/:id/confirm - Admin only confirmation with ORDERS_WRITE permission
+router.post('/:id/confirm', requireAdmin, requirePermission(PERMISSIONS.ORDERS_WRITE), handleConfirmOrder);
 
 // POST /api/v1/orders/:id/cancel - Authenticated cancellation with ownership check (SEC-1 Fixed)
 router.post('/:id/cancel', requireAuth, handleCancelOrder);

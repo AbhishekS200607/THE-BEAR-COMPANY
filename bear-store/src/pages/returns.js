@@ -98,10 +98,39 @@ export function render(container) {
 
   const form = page.querySelector('#swap-form');
   const success = page.querySelector('#swap-success');
-  form?.addEventListener('submit', (e) => {
+  form?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    form.style.display = 'none';
-    success?.classList.remove('hidden');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const { API_V1 } = await import('../config/api.js');
+      const { showToast } = await import('../components/toast.js');
+      const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+      const payload = Object.fromEntries(inputs.map((el, i) => [el.id || el.name || `field_${i}`, el.value?.trim()]));
+      const res = await fetch(`${API_V1}/forms/returns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: payload['swap-name'] || payload.name || null,
+          phone: payload['swap-phone'] || payload.phone || null,
+          subject: payload['swap-order'] || payload.orderNumber || 'Return / Swap Request',
+          message: payload['swap-reason'] || payload.reason || 'Return / Swap Request',
+          metadata: payload,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        showToast(json.error?.message || 'Could not submit request. Please contact us on WhatsApp.', 'error');
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      form.style.display = 'none';
+      success?.classList.remove('hidden');
+    } catch {
+      const { showToast } = await import('../components/toast.js');
+      showToast('Could not submit request. Please contact us on WhatsApp.', 'error');
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 
   container.innerHTML = '';

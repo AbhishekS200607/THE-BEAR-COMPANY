@@ -192,7 +192,7 @@ export function render(container) {
   const error   = page.querySelector('#contact-error');
   const submit  = page.querySelector('#contact-submit');
 
-  form?.addEventListener('submit', (e) => {
+  form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name    = page.querySelector('#contact-name').value.trim();
     const phone   = page.querySelector('#contact-phone').value.trim();
@@ -205,11 +205,27 @@ export function render(container) {
     }
     error.classList.add('hidden');
     submit.disabled = true;
+    const origText = submit.innerHTML;
     submit.innerHTML = `<span class="btn-spinner"></span>`;
-    setTimeout(() => {
+    try {
+      const { API_V1 } = await import('../config/api.js');
+      const res = await fetch(`${API_V1}/forms/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, subject, message }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Unable to submit message. Please reach us on WhatsApp.');
+      }
       form.style.display = 'none';
       success.classList.remove('hidden');
-    }, 800);
+    } catch (err) {
+      error.textContent = err.message || 'Unable to submit message. Please try again or reach us on WhatsApp.';
+      error.classList.remove('hidden');
+      submit.disabled = false;
+      submit.innerHTML = origText;
+    }
   });
 
   container.innerHTML = '';

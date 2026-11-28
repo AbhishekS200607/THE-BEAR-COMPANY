@@ -8,6 +8,8 @@ import authRoutes from './authRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import cronRoutes from './cronRoutes.js';
 import pincodeRoutes from './pincodeRoutes.js';
+import restockRoutes from './restockRoutes.js';
+import formRoutes from './formRoutes.js';
 import { fetchStoredPromotions } from '../services/storePersistence.js';
 import { successResponse } from '../utils/response.js';
 
@@ -43,6 +45,8 @@ router.use('/reviews', reviewRoutes);
 router.use('/admin', adminRoutes);
 router.use('/cron', cronRoutes);
 router.use('/pincodes', pincodeRoutes);
+router.use('/customer/restock-alerts', restockRoutes);
+router.use('/forms', formRoutes);
 
 export default router;
 

@@ -85,10 +85,40 @@ export function render(container) {
 
   const form = page.querySelector('#athlete-form');
   const success = page.querySelector('#athlete-success');
-  form?.addEventListener('submit', (e) => {
+  form?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    form.style.display = 'none';
-    success?.classList.remove('hidden');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const { API_V1 } = await import('../config/api.js');
+      const { showToast } = await import('../components/toast.js');
+      const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+      const payload = Object.fromEntries(inputs.map((el, i) => [el.id || el.name || `field_${i}`, el.value?.trim()]));
+      const res = await fetch(`${API_V1}/forms/athlete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: payload['athlete-name'] || payload.name || null,
+          email: payload['athlete-email'] || payload.email || null,
+          phone: payload['athlete-phone'] || payload.phone || null,
+          subject: 'Athlete Club Application',
+          message: payload['athlete-bio'] || payload.message || 'Athlete Club Application',
+          metadata: payload,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        showToast(json.error?.message || 'Application service unavailable. Please try again later.', 'error');
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      form.style.display = 'none';
+      success?.classList.remove('hidden');
+    } catch {
+      const { showToast } = await import('../components/toast.js');
+      showToast('Application service unavailable. Please try again later.', 'error');
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 
   container.innerHTML = '';

@@ -242,46 +242,46 @@ const updateDiscountSchema = {
 };
 
 // 1. Dashboard
-router.get('/dashboard', handleGetDashboard);
+router.get('/dashboard', requirePermission(PERMISSIONS.ANALYTICS_READ), handleGetDashboard);
 
 // 2. Orders
-router.get('/orders', handleGetOrders);
-router.patch('/orders/:id/status', validate(updateOrderStatusSchema), handleUpdateOrderStatus);
+router.get('/orders', requirePermission(PERMISSIONS.ORDERS_READ), handleGetOrders);
+router.patch('/orders/:id/status', requirePermission(PERMISSIONS.ORDERS_WRITE), validate(updateOrderStatusSchema), handleUpdateOrderStatus);
 
 // 3. Inventory
-router.get('/inventory', handleGetInventory);
-router.post('/inventory/import', validate(bulkImportInventorySchema), handleBulkImportInventory);
-router.patch('/inventory/:variantId', validate(updateInventorySchema), handleUpdateInventory);
+router.get('/inventory', requirePermission(PERMISSIONS.INVENTORY_READ), handleGetInventory);
+router.post('/inventory/import', requirePermission(PERMISSIONS.INVENTORY_WRITE), validate(bulkImportInventorySchema), handleBulkImportInventory);
+router.patch('/inventory/:variantId', requirePermission(PERMISSIONS.INVENTORY_WRITE), validate(updateInventorySchema), handleUpdateInventory);
 
 // 4. Products & Categories
-router.get('/categories', handleGetCategories);
-router.post('/categories', validate(createCategorySchema), handleCreateCategory);
-router.patch('/categories/:id', validate(updateCategorySchema), handleUpdateCategory);
-router.delete('/categories/:id', handleDeleteCategory);
+router.get('/categories', requirePermission(PERMISSIONS.CATALOG_READ), handleGetCategories);
+router.post('/categories', requirePermission(PERMISSIONS.CATALOG_WRITE), validate(createCategorySchema), handleCreateCategory);
+router.patch('/categories/:id', requirePermission(PERMISSIONS.CATALOG_WRITE), validate(updateCategorySchema), handleUpdateCategory);
+router.delete('/categories/:id', requirePermission(PERMISSIONS.CATALOG_WRITE), handleDeleteCategory);
 
-router.get('/products', handleGetAdminProducts);
-router.post('/products', validate(createProductSchema), handleCreateProduct);
-router.patch('/products/:id', validate(updateProductSchema), handleUpdateProduct);
-router.patch('/products/:id/selling-mode', handleUpdateSellingMode);
-router.post('/products/bulk-selling-mode', handleBulkUpdateSellingMode);
-router.post('/products/:id/archive', handleArchiveProduct);
-router.delete('/products/:id', handleDeleteProduct);
-router.post('/upload-image', handleUploadImage);
+router.get('/products', requirePermission(PERMISSIONS.CATALOG_READ), handleGetAdminProducts);
+router.post('/products', requirePermission(PERMISSIONS.CATALOG_WRITE), validate(createProductSchema), handleCreateProduct);
+router.patch('/products/:id', requirePermission(PERMISSIONS.CATALOG_WRITE), validate(updateProductSchema), handleUpdateProduct);
+router.patch('/products/:id/selling-mode', requirePermission(PERMISSIONS.CATALOG_WRITE), handleUpdateSellingMode);
+router.post('/products/bulk-selling-mode', requirePermission(PERMISSIONS.CATALOG_WRITE), handleBulkUpdateSellingMode);
+router.post('/products/:id/archive', requirePermission(PERMISSIONS.CATALOG_WRITE), handleArchiveProduct);
+router.delete('/products/:id', requirePermission(PERMISSIONS.CATALOG_WRITE), handleDeleteProduct);
+router.post('/upload-image', requirePermission(PERMISSIONS.CATALOG_WRITE), handleUploadImage);
 
 // 5. Customers
-router.get('/customers', handleGetCustomers);
-router.patch('/customers/:id', validate(updateCustomerNotesSchema), handleUpdateCustomerNotes);
+router.get('/customers', requirePermission(PERMISSIONS.CUSTOMERS_READ), handleGetCustomers);
+router.patch('/customers/:id', requirePermission(PERMISSIONS.CUSTOMERS_WRITE), validate(updateCustomerNotesSchema), handleUpdateCustomerNotes);
 
 // 6. Discounts & Coupons
-router.get('/discounts', handleGetDiscounts);
-router.post('/discounts', validate(createDiscountSchema), handleCreateDiscount);
-router.patch('/discounts/:id', validate(updateDiscountSchema), handleUpdateDiscount);
-router.delete('/discounts/:id', handleDeleteDiscount);
+router.get('/discounts', requirePermission(PERMISSIONS.MARKETING_READ), handleGetDiscounts);
+router.post('/discounts', requirePermission(PERMISSIONS.MARKETING_WRITE), validate(createDiscountSchema), handleCreateDiscount);
+router.patch('/discounts/:id', requirePermission(PERMISSIONS.MARKETING_WRITE), validate(updateDiscountSchema), handleUpdateDiscount);
+router.delete('/discounts/:id', requirePermission(PERMISSIONS.MARKETING_WRITE), handleDeleteDiscount);
 
 // 7. Promotions
-router.get('/promotions', handleGetPromotions);
-router.put('/promotions', handleSavePromotions);
-router.patch('/promotions', handleSavePromotions);
+router.get('/promotions', requirePermission(PERMISSIONS.MARKETING_READ), handleGetPromotions);
+router.put('/promotions', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSavePromotions);
+router.patch('/promotions', requirePermission(PERMISSIONS.MARKETING_WRITE), handleSavePromotions);
 
 // 8. Settings (Super Admin Only)
 router.get('/settings', requireSuperAdmin, handleGetSettings);

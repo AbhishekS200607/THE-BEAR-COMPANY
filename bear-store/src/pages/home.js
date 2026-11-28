@@ -596,10 +596,34 @@ export async function render(container) {
   // Newsletter submission
   const nlForm = page.querySelector('#newsletter-form');
   const nlSuccess = page.querySelector('#newsletter-success');
-  nlForm?.addEventListener('submit', (e) => {
+  nlForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    nlForm.style.display = 'none';
-    nlSuccess?.classList.remove('hidden');
+    const emailInput = nlForm.querySelector('input[type="email"]');
+    const email = emailInput?.value?.trim() || '';
+    if (!email) return;
+    const btn = nlForm.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      const { API_V1 } = await import('../config/api.js');
+      const { showToast } = await import('../components/toast.js');
+      const res = await fetch(`${API_V1}/forms/newsletter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        showToast(json.error?.message || 'Could not subscribe right now. Please try again.', 'error');
+        if (btn) btn.disabled = false;
+        return;
+      }
+      nlForm.style.display = 'none';
+      nlSuccess?.classList.remove('hidden');
+    } catch {
+      const { showToast } = await import('../components/toast.js');
+      showToast('Could not subscribe right now. Please try again.', 'error');
+      if (btn) btn.disabled = false;
+    }
   });
 
   // Keep hero flush against the announcement bar (desktop) or mobile header on resize/promo updates

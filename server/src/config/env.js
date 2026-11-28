@@ -15,7 +15,7 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
   WHATSAPP_BUSINESS_NUMBER: z.string().default('919605210198').transform((v) => String(v).replace(/\D/g, '')),
-  RESERVATION_EXPIRY_MINUTES: z.union([z.string(), z.number()]).default('120').transform((v) => parseInt(String(v), 10)),
+  RESERVATION_EXPIRY_MINUTES: z.union([z.string(), z.number()]).default('7200').transform((v) => parseInt(String(v), 10)),
   TEST_ADMIN_EMAIL: z.string().default('admin@bear.in'),
   TEST_ADMIN_PASSWORD: z.string().optional().default(''),
   TEST_MANAGER_EMAIL: z.string().default('manager@bear.in'),

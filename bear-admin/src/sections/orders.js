@@ -2,7 +2,32 @@ import { getOrders, updateOrderStatus, bulkUpdateOrderStatus } from '../services
 import { fmtCurrency, fmtDate, statusBadge, timeAgo, spinner, openModal, showToast } from '../helpers.js';
 import { getIcon } from '../utils/icons.js';
 
-const STATUSES = ['all', 'pending_whatsapp', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'preorders'];
+const STATUSES = ['all', 'pending_whatsapp', 'confirmed', 'processing', 'shipped', 'delivered', 'expired', 'cancelled', 'preorders'];
+
+function fmtIST(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }) + ' IST';
+  } catch {
+    return fmtDate(iso);
+  }
+}
+
+function isExpiredOrder(o) {
+  if (o.status === 'expired') return true;
+  if (o.status === 'pending_whatsapp' && o.reservationExpiresAt) {
+    return new Date(o.reservationExpiresAt).getTime() <= Date.now();
+  }
+  return false;
+}
 
 export async function renderOrders(container, initialStatus = 'all') {
   if (window.__adminNavState?.section === 'orders' && window.__adminNavState.filter) {
@@ -286,7 +311,12 @@ export async function renderOrders(container, initialStatus = 'all') {
                   <span class="badge ${preorder ? 'badge-amber' : 'badge-zinc'}">${preorder ? 'Preorder' : 'Regular'}</span>
                 </td>
                 <td>
-                  ${statusBadge(o.status)}
+                  ${statusBadge(isExpiredOrder(o) ? 'expired' : o.status)}
+                  ${o.status === 'pending_whatsapp' && o.reservationExpiresAt ? `
+                    <div style="font-size:11px;color:${isExpiredOrder(o) ? '#b91c1c' : 'var(--text-secondary)'};margin-top:4px;">
+                      ${isExpiredOrder(o) ? 'Expired: ' : 'Expires: '}${fmtIST(o.reservationExpiresAt)}
+                    </div>
+                  ` : ''}
                   ${o.adminNotes && o.adminNotes.includes('[CANCELLATION REQUESTED]')
                     ? `<div class="badge badge-red" style="margin-top:4px;">Cancellation Requested</div>`
                     : ''}

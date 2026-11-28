@@ -5,6 +5,13 @@ import { renderEmptyIllustration } from './emptyState.js';
 import { getAllActiveProducts } from '../services/productService.js';
 import { addItem } from '../services/cartService.js';
 import { showToast } from './toast.js';
+import { hasAuth } from '../services/accountService.js';
+import {
+  refreshCartAvailability,
+  fetchMyRestockAlerts,
+  enableRestockAlert,
+  disableRestockAlert,
+} from '../services/cartAvailabilityService.js';
 
 let drawer = null;
 let overlay = null;
@@ -39,6 +46,27 @@ export function mount(container) {
   drawer.setAttribute('aria-hidden', 'true');
 
   let activeProducts = [];
+  let availabilityState = { loading: false, ok: true, items: [], availableItems: [], unavailableItems: [] };
+  let restockSet = new Set();
+
+  async function syncAvailability() {
+    const cart = getCart();
+    if (cart.length === 0) {
+      availabilityState = { loading: false, ok: true, items: [], availableItems: [], unavailableItems: [] };
+      render();
+      return;
+    }
+    const [avail, alerts, products] = await Promise.all([
+      refreshCartAvailability(cart),
+      fetchMyRestockAlerts(),
+      getAllActiveProducts().catch(() => []),
+    ]);
+    activeProducts = products || activeProducts;
+    restockSet = alerts;
+    availabilityState = { loading: false, ...avail };
+    if (drawer.getAttribute('aria-hidden') === 'false') render();
+  }
+
   getAllActiveProducts().then((list) => {
     activeProducts = list || [];
     render();
@@ -46,9 +74,19 @@ export function mount(container) {
 
   function render() {
     const cart = getCart();
-    const total = getCartTotal();
     const mode = getMode();
     const itemCount = cart.reduce((s, i) => s + (i.quantity || 1), 0);
+    const availMap = new Map(
+      availabilityState.items.map((e) => [`${e.item.id}::${e.item.size}::${e.item.colour}`, e])
+    );
+    const availableItems = availabilityState.ok ? availabilityState.availableItems.map((e) => e.item) : cart;
+    const unavailableEntries = availabilityState.ok ? availabilityState.unavailableItems : [];
+    const total = (availableItems.length > 0 || unavailableEntries.length > 0)
+      ? availableItems.reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 1), 0)
+      : getCartTotal();
+    const hasMixed = availableItems.length > 0 && unavailableEntries.length > 0;
+    const allUnavailable = cart.length > 0 && availabilityState.ok && availableItems.length === 0 && unavailableEntries.length > 0;
+    const lookupFailed = cart.length > 0 && !availabilityState.ok;
 
     // Filter recommended in-stock products from active live catalogue (exclude Coming Soon items from Quick Add)
     const cartProductIds = new Set(cart.map((i) => i.id));
@@ -96,25 +134,50 @@ export function mount(container) {
                 </button>
               </div>`
             : `<div class="flex flex-col divide-y divide-zinc-100">
+                ${lookupFailed ? `
+                  <div class="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                    <span>Couldn’t check availability</span>
+                    <button id="drawer-retry-avail" class="px-2.5 py-1 rounded-full bg-amber-900 text-white font-bold uppercase text-[10px] cursor-pointer">Retry</button>
+                  </div>
+                ` : ''}
                 ${cart
                   .map((item) => {
                     const img = item.image || (item.images && item.images[0]) || '';
+                    const entry = availMap.get(`${item.id}::${item.size}::${item.colour}`);
+                    const isUnavail = entry && !entry.available;
+                    const variantId = entry?.variantId || item.variantId || '';
+                    const isNotified = variantId && restockSet.has(variantId);
+                    const productHref = `#product/${encodeURIComponent(entry?.productSlug || item.slug || item.id)}?colour=${encodeURIComponent(item.colour || '')}&size=${encodeURIComponent(item.size || '')}`;
                     return `
-                    <div class="py-3.5 flex gap-3 items-center" data-cart-row>
-                      <div class="w-16 h-20 rounded-lg bg-zinc-100 overflow-hidden shrink-0 border border-zinc-200">
+                    <div class="py-3.5 flex gap-3 items-start" data-cart-row>
+                      <a href="${productHref}" class="drawer-item-link w-16 h-20 rounded-lg bg-zinc-100 overflow-hidden shrink-0 border border-zinc-200 block">
                         ${img ? `<img src="${img}" alt="${item.name}" class="w-full h-full object-cover" />` : makePlaceholderSVG(item.name, item.mode)}
-                      </div>
+                      </a>
                       <div class="flex-1 min-w-0">
-                        <p class="text-xs font-bold text-zinc-950 truncate font-headline">${item.name}</p>
-                        <p class="text-[11px] text-zinc-400 mb-2">${item.colour} • Size ${item.size}</p>
-                        <div class="flex items-center justify-between">
-                          <div class="flex items-center border border-zinc-200 rounded-full px-2 py-0.5 bg-zinc-50 text-xs">
-                            <button class="cart-qty-btn px-1 text-zinc-700 hover:text-black font-bold cursor-pointer" data-action="dec" data-id="${item.id}" data-size="${item.size}" data-colour="${item.colour}">-</button>
-                            <span class="px-2 font-bold font-headline">${item.quantity}</span>
-                            <button class="cart-qty-btn px-1 text-zinc-700 hover:text-black font-bold cursor-pointer" data-action="inc" data-id="${item.id}" data-size="${item.size}" data-colour="${item.colour}">+</button>
-                          </div>
-                          <span class="text-xs font-bold text-zinc-950 font-headline">${formatCurrency(item.price * item.quantity)}</span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <a href="${productHref}" class="drawer-item-link text-xs font-bold text-zinc-950 truncate font-headline hover:underline no-underline">${item.name}</a>
+                          ${isUnavail ? `<span class="px-1.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[9px] font-bold uppercase">${entry.badge}</span>` : ''}
                         </div>
+                        <p class="text-[11px] text-zinc-400 mb-2">${item.colour} • Size ${item.size} • Qty ${item.quantity}</p>
+                        ${isUnavail ? `
+                          <div class="flex flex-wrap items-center gap-2">
+                            ${isNotified ? `
+                              <span class="text-[10px] font-bold text-emerald-700">Notification on</span>
+                              <button class="drawer-restock-btn text-[10px] underline text-zinc-600 cursor-pointer" data-action="off" data-variant-id="${variantId}">Turn off notification</button>
+                            ` : `
+                              <button class="drawer-restock-btn px-2.5 py-1 rounded-full border border-zinc-300 text-[10px] font-bold text-zinc-800 cursor-pointer" data-action="on" data-variant-id="${variantId}">Notify me when back in stock</button>
+                            `}
+                          </div>
+                        ` : `
+                          <div class="flex items-center justify-between">
+                            <div class="flex items-center border border-zinc-200 rounded-full px-2 py-0.5 bg-zinc-50 text-xs">
+                              <button class="cart-qty-btn px-1 text-zinc-700 hover:text-black font-bold cursor-pointer" data-action="dec" data-id="${item.id}" data-size="${item.size}" data-colour="${item.colour}">-</button>
+                              <span class="px-2 font-bold font-headline">${item.quantity}</span>
+                              <button class="cart-qty-btn px-1 text-zinc-700 hover:text-black font-bold cursor-pointer" data-action="inc" data-id="${item.id}" data-size="${item.size}" data-colour="${item.colour}">+</button>
+                            </div>
+                            <span class="text-xs font-bold text-zinc-950 font-headline">${formatCurrency(item.price * item.quantity)}</span>
+                          </div>
+                        `}
                       </div>
                       <button class="cart-remove-btn text-zinc-300 hover:text-red-600 p-1 transition-colors cursor-pointer" data-id="${item.id}" data-size="${item.size}" data-colour="${item.colour}" title="Remove item">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -174,10 +237,16 @@ export function mount(container) {
                 <span>Shipping (DTDC / Standard Courier)</span>
                 <span class="text-zinc-700 font-semibold text-[11px]">Confirmed on WhatsApp</span>
               </div>
-              <a href="#checkout" id="cart-proceed-btn" class="w-full py-3.5 px-6 rounded-full bg-black hover:bg-zinc-800 text-white font-headline text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer no-underline">
-                <span>PROCEED TO CHECKOUT</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-              </a>
+              ${lookupFailed ? `
+                <button id="drawer-retry-footer" class="w-full py-3.5 px-6 rounded-full bg-amber-600 text-white font-headline text-xs font-bold uppercase tracking-wider cursor-pointer">Couldn’t check availability · Retry</button>
+              ` : allUnavailable ? `
+                <button disabled class="w-full py-3.5 px-6 rounded-full bg-zinc-200 text-zinc-500 font-headline text-xs font-bold uppercase tracking-wider cursor-not-allowed">No Available Items</button>
+              ` : `
+                <button id="cart-proceed-btn" class="w-full py-3.5 px-6 rounded-full bg-black hover:bg-zinc-800 text-white font-headline text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer">
+                  <span>${hasMixed ? 'CHECKOUT AVAILABLE ITEMS ONLY' : 'PROCEED TO CHECKOUT'}</span>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </button>
+              `}
             </div>`
           : ''
       }
@@ -189,7 +258,71 @@ export function mount(container) {
       close();
       window.location.hash = '#collection';
     });
-    drawer.querySelector('#cart-proceed-btn')?.addEventListener('click', close);
+    drawer.querySelector('#drawer-retry-avail')?.addEventListener('click', syncAvailability);
+    drawer.querySelector('#drawer-retry-footer')?.addEventListener('click', syncAvailability);
+    drawer.querySelectorAll('.drawer-item-link').forEach((a) => a.addEventListener('click', close));
+    drawer.querySelectorAll('.drawer-restock-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const variantId = btn.dataset.variantId;
+        const action = btn.dataset.action;
+        if (!hasAuth()) {
+          close();
+          try { sessionStorage.setItem('bear_post_auth_redirect', '#cart'); } catch {}
+          showToast('Sign in to save restock alerts.', 'info');
+          window.location.hash = '#auth?redirect=cart';
+          return;
+        }
+        if (!variantId) return;
+        btn.disabled = true;
+        try {
+          if (action === 'off') {
+            await disableRestockAlert(variantId);
+            restockSet.delete(variantId);
+            showToast('Restock notification turned off.', 'info');
+          } else {
+            await enableRestockAlert(variantId);
+            restockSet.add(variantId);
+            showToast('Notification on — we will email your account when back in stock.', 'success');
+          }
+          render();
+        } catch (err) {
+          showToast(err.message || 'Could not update restock alert.', 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    drawer.querySelector('#cart-proceed-btn')?.addEventListener('click', async () => {
+      const fresh = await refreshCartAvailability(getCart());
+      if (!fresh.ok) {
+        availabilityState = { loading: false, ...fresh };
+        render();
+        showToast('Couldn’t check availability · Please retry.', 'error');
+        return;
+      }
+      if (fresh.availableItems.length === 0) {
+        availabilityState = { loading: false, ...fresh };
+        render();
+        showToast('All items in your bag are currently unavailable.', 'error');
+        return;
+      }
+      if (fresh.unavailableItems.length > 0) {
+        if (!window.confirm(`Some items are unavailable. Checkout only the ${fresh.availableItems.length} available item(s)? Unavailable items will stay in your bag.`)) {
+          return;
+        }
+        try { sessionStorage.setItem('bear_checkout_only_available', '1'); } catch {}
+      } else {
+        try { sessionStorage.removeItem('bear_checkout_only_available'); } catch {}
+      }
+      close();
+      if (!hasAuth()) {
+        try { sessionStorage.setItem('bear_post_auth_redirect', '#checkout'); } catch {}
+        showToast('Sign in or create an account to complete checkout.', 'info');
+        window.location.hash = '#auth?redirect=checkout';
+        return;
+      }
+      window.location.hash = '#checkout';
+    });
 
     drawer.querySelectorAll('.cart-qty-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -248,6 +381,7 @@ export function mount(container) {
     drawer.style.willChange = 'transform';
     document.body.classList.add('overflow-hidden');
     releaseTrap = trapFocus(drawer);
+    syncAvailability();
     // Animate free-shipping progress bar fill from 0
     const bar = drawer.querySelector('.h-full.bg-black.rounded-full');
     if (bar) {
@@ -313,6 +447,13 @@ export function mount(container) {
     if (state.cartOpen && drawer.getAttribute('aria-hidden') === 'true') open();
     if (!state.cartOpen && drawer.getAttribute('aria-hidden') === 'false') close();
     if (drawer.getAttribute('aria-hidden') === 'false') render();
+  });
+
+  window.addEventListener('focus', () => {
+    if (drawer.getAttribute('aria-hidden') === 'false') syncAvailability();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && drawer.getAttribute('aria-hidden') === 'false') syncAvailability();
   });
 
   container.appendChild(overlay);

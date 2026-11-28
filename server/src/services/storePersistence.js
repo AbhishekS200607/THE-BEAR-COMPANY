@@ -734,12 +734,15 @@ export async function syncFromSupabase() {
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (!couponErr && Array.isArray(dbCoupons) && dbCoupons.length > 0) {
-      cachedCoupons = dbCoupons.map(normalizeCoupon);
-    } else if (!couponErr && Array.isArray(dbCoupons) && dbCoupons.length === 0 && cachedCoupons.length > 0) {
-      // One-time migration fallback: seed Supabase from JSON
-      const rows = cachedCoupons.map(toCouponRow);
-      await supabaseAdmin.from('coupons').insert(rows);
+    if (!couponErr && Array.isArray(dbCoupons)) {
+      if (dbCoupons.length > 0) {
+        cachedCoupons = dbCoupons.map(normalizeCoupon);
+      } else if (!IS_PRODUCTION && cachedCoupons.length > 0) {
+        const rows = cachedCoupons.map(toCouponRow);
+        await supabaseAdmin.from('coupons').insert(rows);
+      } else {
+        cachedCoupons = [];
+      }
     }
 
     // 2. Sync Store Settings (Promotions & General Settings)
@@ -751,8 +754,8 @@ export async function syncFromSupabase() {
       const promoRow = dbSettings.find((s) => s.key === 'promotions');
       if (promoRow?.value) {
         cachedPromotions = { ...cachedPromotions, ...promoRow.value };
-      } else {
-        // One-time migration fallback
+      } else if (!IS_PRODUCTION) {
+        // Development-only fallback
         await supabaseAdmin.from('store_settings').upsert({
           key: 'promotions',
           value: cachedPromotions,
@@ -763,8 +766,8 @@ export async function syncFromSupabase() {
       const generalRow = dbSettings.find((s) => s.key === 'settings');
       if (generalRow?.value) {
         cachedSettings = { ...cachedSettings, ...generalRow.value };
-      } else {
-        // One-time migration fallback
+      } else if (!IS_PRODUCTION) {
+        // Development-only fallback
         await supabaseAdmin.from('store_settings').upsert({
           key: 'settings',
           value: cachedSettings,
@@ -779,12 +782,15 @@ export async function syncFromSupabase() {
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (!reviewErr && Array.isArray(dbReviews) && dbReviews.length > 0) {
-      cachedReviews = dbReviews.map(normalizeReview);
-    } else if (!reviewErr && Array.isArray(dbReviews) && dbReviews.length === 0 && cachedReviews.length > 0) {
-      // One-time migration fallback
-      const rows = cachedReviews.map(toReviewRow);
-      await supabaseAdmin.from('reviews').insert(rows);
+    if (!reviewErr && Array.isArray(dbReviews)) {
+      if (dbReviews.length > 0) {
+        cachedReviews = dbReviews.map(normalizeReview);
+      } else if (!IS_PRODUCTION && cachedReviews.length > 0) {
+        const rows = cachedReviews.map(toReviewRow);
+        await supabaseAdmin.from('reviews').insert(rows);
+      } else {
+        cachedReviews = [];
+      }
     }
   } catch (err) {
     console.warn('[storePersistence] Initial Supabase synchronization notice:', err.message);

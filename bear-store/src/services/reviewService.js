@@ -144,15 +144,16 @@ export async function fetchProductReviews(productId, params = {}, signal = null)
     console.warn('[ReviewService] Backend fetch failed, falling back to local seed/cache:', err.message);
   }
 
-  const fallback = getProductReviews(productId);
+  const emptyMetrics = calculateReviewMetrics([]);
   return {
-    reviews: fallback,
-    metrics: calculateReviewMetrics(fallback),
+    reviews: [],
+    metrics: emptyMetrics,
+    error: true,
     pagination: {
       page: 1,
-      limit: fallback.length,
-      total: fallback.length,
-      totalPages: 1,
+      limit: 0,
+      total: 0,
+      totalPages: 0,
       hasNextPage: false,
     },
   };
@@ -197,45 +198,29 @@ export function isMyReview(id) {
  */
 export async function postProductReview(productId, reviewData) {
   if (!isUUID(productId)) {
-    const localRev = submitProductReview(productId, reviewData);
-    if (localRev?.id) recordMyReviewId(localRev.id);
-    const updatedReviews = getProductReviews(productId);
-    return { review: localRev, metrics: calculateReviewMetrics(updatedReviews) };
+    throw new Error('Reviews can only be submitted for verified catalog products.');
   }
-  try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        productId,
-        productName: reviewData.productName || 'BEAR Garment',
-        author: reviewData.author,
-        rating: Math.round(Number(reviewData.rating) || 5),
-        fit: reviewData.fit || 'True to Size',
-        title: reviewData.title,
-        comment: reviewData.comment,
-      }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.success && json.data) {
-        if (json.data.review?.id) recordMyReviewId(json.data.review.id);
-        return {
-          review: json.data.review,
-          metrics: json.data.metrics,
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('[ReviewService] Backend submission failed, saving locally:', err.message);
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      productId,
+      productName: reviewData.productName || 'BEAR Garment',
+      author: reviewData.author,
+      rating: Math.round(Number(reviewData.rating) || 5),
+      fit: reviewData.fit || 'True to Size',
+      title: reviewData.title,
+      comment: reviewData.comment,
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success || !json.data) {
+    throw new Error(json.error?.message || json.message || 'Could not submit review. Please try again.');
   }
-  // Local fallback
-  const localRev = submitProductReview(productId, reviewData);
-  if (localRev?.id) recordMyReviewId(localRev.id);
-  const updatedReviews = getProductReviews(productId);
+  if (json.data.review?.id) recordMyReviewId(json.data.review.id);
   return {
-    review: localRev,
-    metrics: calculateReviewMetrics(updatedReviews),
+    review: json.data.review,
+    metrics: json.data.metrics,
   };
 }
 

@@ -32,9 +32,41 @@ const NAV_ITEMS = [
 export async function render(container) {
   container.innerHTML = skeletonAccount();
 
+  const sessionKey = () => get('bear_auth_session')?.user?.id || get('bear_auth_session')?.access_token || null;
+  const initialSession = sessionKey();
   let user = await getDemoUser();
-  let orders = await getDemoOrders();
+  let orders = [];
+  let ordersError = false;
+  try { orders = await getDemoOrders(); } catch { ordersError = true; }
   let addresses = await getDemoAddresses();
+  if (sessionKey() !== initialSession) { container.innerHTML = ''; return; }
+  let requestVersion = 0;
+  async function loadOrders() {
+    const version = ++requestVersion;
+    const session = sessionKey();
+    orders = [];
+    ordersError = false;
+    renderView();
+    try {
+      const result = await getDemoOrders();
+      if (version !== requestVersion || session !== sessionKey()) return;
+      orders = result;
+    } catch {
+      if (version !== requestVersion || session !== sessionKey()) return;
+      ordersError = true;
+    }
+    renderView();
+  }
+  function sessionChanged() {
+    if (sessionKey() === initialSession) return;
+    requestVersion++;
+    orders = [];
+    container.innerHTML = '';
+    window.removeEventListener('bear-session-change', sessionChanged);
+    window.removeEventListener('storage', sessionChanged);
+  }
+  window.addEventListener('bear-session-change', sessionChanged);
+  window.addEventListener('storage', sessionChanged);
 
   let activeSection = 'dashboard';
   let addressModalOpen = false;
@@ -53,6 +85,9 @@ export async function render(container) {
 
   function getSectionContent(id) {
     const wishlistIds = getWishlist();
+    if (ordersError && ['dashboard', 'orders', 'cancellations'].includes(id)) {
+      return `<div class="p-8 text-center">Couldn’t load orders <button id="retry-orders" class="underline font-bold">Retry</button></div>`;
+    }
     const wishlistedProducts = activeProducts.filter((p) => wishlistIds.includes(p.id));
 
     switch (id) {
@@ -103,7 +138,7 @@ export async function render(container) {
 
             ${orders.length === 0 ? `
               <div class="py-6 text-center text-xs text-zinc-500">
-                <p class="font-medium text-zinc-700">No active orders found.</p>
+                <p class="font-medium text-zinc-700">No orders yet.</p>
                 <p class="text-[11px] text-zinc-400 mt-1">When you place an order, its details and live WhatsApp tracking will appear here.</p>
                 <a href="#collection" class="inline-block mt-3 px-4 py-1.5 rounded-full bg-black text-white text-[11px] font-bold uppercase font-headline no-underline">Browse Drops</a>
               </div>
@@ -203,7 +238,7 @@ export async function render(container) {
             ${
               activeOrders.length === 0
                 ? `<div class="bg-white border border-zinc-200 rounded-none sm:rounded-sm p-8 text-center text-xs text-zinc-500">
-                     No active orders in progress.
+                     No orders yet.
                      <div class="mt-2">
                        <a href="#shop" class="text-black font-bold uppercase underline">Explore Drops</a>
                      </div>
@@ -613,6 +648,8 @@ export async function render(container) {
       }
     }
 
+    page.querySelector('#retry-orders')?.addEventListener('click', loadOrders);
+
     // Orders Actions: Open Cancellation Modal (NOT directly cancelling)
     page.querySelectorAll('.order-cancel-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -652,7 +689,8 @@ export async function render(container) {
       window.open(waUrl, '_blank');
 
       // Record cancellation request with backend
-      orders = await requestCancellation(cancellingOrder.backendId || cancellingOrder.id, reason, notes);
+      await requestCancellation(cancellingOrder.backendId || cancellingOrder.id, reason, notes);
+      orders = await getDemoOrders();
 
       showToast(`Cancellation request submitted via WhatsApp for #${cancellingOrder.id}`, 'info');
       cancellationModalOpen = false;
@@ -739,6 +777,9 @@ export async function render(container) {
 
     // Logout button
     page.querySelector('#account-logout-btn')?.addEventListener('click', () => {
+      orders = [];
+      requestVersion++;
+      container.innerHTML = '';
       set('bear_auth_session', null);
       set('bear_auth_mode', null);
       set('bear_user', null);

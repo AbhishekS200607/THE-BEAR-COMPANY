@@ -1,3 +1,4 @@
+import { verifyGuestOrderToken } from '../utils/crypto.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
@@ -60,18 +61,6 @@ export async function handleUpdateProfile(req, res, next) {
       .single();
 
     if (error) throw error;
-
-    // Automatically migrate any unassigned guest orders matching the updated mobile number
-    if (phoneNumber) {
-      const cleanPhone = phoneNumber.replace(/[^0-9]/g, '').slice(-10);
-      if (cleanPhone) {
-        await supabaseAdmin
-          .from('orders')
-          .update({ profile_id: req.user.id })
-          .is('profile_id', null)
-          .eq('customer_phone', cleanPhone);
-      }
-    }
 
     return successResponse(res, data, 200, 'Profile updated');
   } catch (err) {
@@ -249,61 +238,15 @@ export async function handleGetCustomerOrders(req, res, next) {
 
 export async function handleClaimGuestOrders(req, res, next) {
   try {
-    const { orderNumbers, phoneNumber } = req.body || {};
-    const userId = req.user.id;
-
-    // Resolve customer phone from request or profile
-    let cleanPhone = phoneNumber ? phoneNumber.replace(/[^0-9]/g, '').slice(-10) : null;
-    if (!cleanPhone) {
-      const { data: profile } = await supabaseAdmin
-        .from('profiles')
-        .select('phone_number')
-        .eq('id', userId)
-        .maybeSingle();
-      if (profile?.phone_number) {
-        cleanPhone = profile.phone_number.replace(/[^0-9]/g, '').slice(-10);
-      }
+    const { orderId, orderNumber, claimToken } = req.body || {};
+    if (!verifyGuestOrderToken(claimToken, orderId, orderNumber, 'claim').valid) {
+      return errorResponse(res, 'Valid order claim proof required', 403);
     }
-
-    let claimedOrders = [];
-
-    // 1. If customer has a verified phone, claim all unlinked orders matching that phone
-    if (cleanPhone) {
-      const { data: phoneOrders } = await supabaseAdmin
-        .from('orders')
-        .update({ profile_id: userId })
-        .is('profile_id', null)
-        .eq('customer_phone', cleanPhone)
-        .select('id, order_number, customer_phone');
-      if (phoneOrders && phoneOrders.length) {
-        claimedOrders = claimedOrders.concat(phoneOrders);
-      }
-    }
-
-    // 2. If explicit order references were provided from local browser session:
-    if (Array.isArray(orderNumbers) && orderNumbers.length > 0) {
-      // Find orders matching these references that are currently unlinked
-      const { data: refOrders } = await supabaseAdmin
-        .from('orders')
-        .update({ profile_id: userId })
-        .is('profile_id', null)
-        .in('order_number', orderNumbers)
-        .select('id, order_number, customer_phone');
-      if (refOrders && refOrders.length) {
-        // Only add those not already counted
-        const existingIds = new Set(claimedOrders.map((o) => o.id));
-        const newAdditions = refOrders.filter((o) => !existingIds.has(o.id));
-        claimedOrders = claimedOrders.concat(newAdditions);
-      }
-    }
-
-    return successResponse(res, {
-      claimedCount: claimedOrders.length,
-      orders: claimedOrders,
-    }, 200, 'Guest orders migrated successfully');
-  } catch (err) {
-    return next(err);
-  }
+    const { data, error } = await supabaseAdmin.from('orders')
+      .update({ profile_id: req.user.id })
+      .eq('id', orderId).eq('order_number', orderNumber).is('profile_id', null)
+      .select('id, order_number');
+    if (error) throw error;
+    return successResponse(res, { claimedCount: data.length, orders: data });
+  } catch (err) { return next(err); }
 }
-
-

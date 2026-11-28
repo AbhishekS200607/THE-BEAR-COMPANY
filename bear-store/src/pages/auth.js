@@ -114,6 +114,23 @@ export function render(container) {
   const accentText = isSow ? 'text-[#80534C]' : 'text-black';
   const focusBorder = isSow ? 'focus:border-[#80534C] focus:ring-[#80534C]' : 'focus:border-black focus:ring-black';
 
+  // Resolve post-auth redirect target (e.g., #auth?redirect=checkout or #auth?redirect=cart)
+  function getPostAuthRedirect() {
+    try {
+      const hash = window.location.hash || '';
+      const qIdx = hash.indexOf('?');
+      if (qIdx !== -1) {
+        const params = new URLSearchParams(hash.slice(qIdx + 1));
+        const r = params.get('redirect');
+        if (r === 'checkout' || r === 'cart' || r === 'account') return `#${r}`;
+      }
+      const stored = sessionStorage.getItem('bear_post_auth_redirect');
+      if (stored === '#checkout' || stored === '#cart' || stored === '#account') return stored;
+    } catch {}
+    return '#account';
+  }
+  const postAuthRedirect = getPostAuthRedirect();
+
   // State: 'login' | 'signup' | 'verify-otp' | 'otp-verified' | 'forgot' | 'guest' | 'reset-sent'
   let activeTab = 'login';
   let pendingEmail = '';
@@ -447,6 +464,7 @@ export function render(container) {
   }
 
   function showGuestButton() {
+    if (postAuthRedirect === '#checkout') return false;
     return activeTab === 'login' || activeTab === 'signup';
   }
 
@@ -608,10 +626,11 @@ export function render(container) {
           pendingSignup = null;
 
           showToast('Welcome to BEAR! Your account is active.', 'success');
+          try { sessionStorage.removeItem('bear_post_auth_redirect'); } catch {}
 
-          // Smooth redirect to account page
+          // Smooth redirect to requested destination (e.g., #checkout) or #account
           setTimeout(() => {
-            window.location.hash = '#account';
+            window.location.hash = postAuthRedirect;
           }, 1200);
         } catch (err) {
           isVerifyingOtp = false;
@@ -697,7 +716,8 @@ export function render(container) {
           bearPoints: 0,
         });
         showToast('Welcome back!', 'success');
-        window.location.hash = '#account';
+        try { sessionStorage.removeItem('bear_post_auth_redirect'); } catch {}
+        window.location.hash = postAuthRedirect;
       } catch (err) {
         const msg = err.message || '';
         if (msg.toLowerCase().includes('email not confirmed')) {

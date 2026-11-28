@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { processPendingEmailOutbox } from '../services/emailService.js';
+import { sweepExpiredReservations } from '../workers/reservationWorker.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 const router = Router();
@@ -37,6 +38,22 @@ async function handleProcessEmailOutbox(req, res, next) {
 
 router.get('/email-outbox', verifyCronAuth, handleProcessEmailOutbox);
 router.post('/email-outbox', verifyCronAuth, handleProcessEmailOutbox);
+
+/**
+ * GET/POST /api/v1/cron/release-expired-reservations
+ * Sweeps expired unconfirmed WhatsApp orders (>120 hours) and releases their reservations.
+ */
+async function handleReleaseExpiredReservations(req, res, next) {
+  try {
+    const releasedCount = await sweepExpiredReservations();
+    return successResponse(res, { releasedCount }, 200, 'Expired reservation sweep completed');
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.get('/release-expired-reservations', verifyCronAuth, handleReleaseExpiredReservations);
+router.post('/release-expired-reservations', verifyCronAuth, handleReleaseExpiredReservations);
 
 export default router;
 

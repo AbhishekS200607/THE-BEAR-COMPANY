@@ -3,7 +3,8 @@ import { formatCurrency } from '../utils/formatCurrency.js';
 import { submitOrder, generateWhatsAppMessage } from '../services/checkoutService.js';
 import { lookupPincodes } from '../services/pincodeLookupService.js';
 import { getCatalogStatus } from '../services/productService.js';
-import { confirmOrder, cancelOrder, requestCancellation, getDemoAddresses, addAddress } from '../services/accountService.js';
+import { refreshCartAvailability } from '../services/cartAvailabilityService.js';
+import { confirmOrder, cancelOrder, requestCancellation, getDemoAddresses, addAddress, hasAuth } from '../services/accountService.js';
 import { showToast } from '../components/toast.js';
 import { createSlideToConfirm } from '../components/slideToConfirm.js';
 import { triggerOrderConfetti } from '../utils/animations.js';
@@ -20,8 +21,27 @@ const INDIAN_STATES = [
 
 
 export async function render(container) {
-  const cart = getCart();
-  const subtotal = getCartTotal();
+  if (!hasAuth()) {
+    try { sessionStorage.setItem('bear_post_auth_redirect', '#checkout'); } catch {}
+    showToast('Please sign in or create an account to continue to checkout.', 'info');
+    window.location.hash = '#auth?redirect=checkout';
+    return;
+  }
+
+  let cart = getCart();
+  const availCheck = await refreshCartAvailability(cart);
+  if (availCheck.ok && availCheck.unavailableItems.length > 0) {
+    let onlyAvail = false;
+    try { onlyAvail = sessionStorage.getItem('bear_checkout_only_available') === '1'; } catch {}
+    if (onlyAvail && availCheck.availableItems.length > 0) {
+      cart = availCheck.availableItems.map((e) => e.item);
+    } else {
+      showToast('Some items in your bag are unavailable. Please review your bag.', 'info');
+      window.location.hash = '#cart';
+      return;
+    }
+  }
+  const subtotal = cart.reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 1), 0);
   const mode = getMode();
 
   let activeCoupon = null;
@@ -931,7 +951,7 @@ export async function render(container) {
           <!-- Pending Status Indicator -->
           <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold uppercase tracking-wider mb-4 shadow-2xs">
             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span>${isPreorderOrder ? 'Preorder request received · Awaiting store confirmation' : 'Reserved — Awaiting Store Confirmation'}</span>
+            <span>Order request received · Awaiting store confirmation.</span>
           </div>
 
           <h1 class="font-headline text-2xl md:text-3xl font-extrabold uppercase text-zinc-950 mb-2">

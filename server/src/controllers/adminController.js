@@ -24,6 +24,7 @@ import {
 } from '../services/storePersistence.js';
 import { clearProductCatalogCache } from '../services/productService.js';
 import { clearCategoriesCache } from './categoryController.js';
+import { triggerRestockAlertsForVariants, triggerRestockAlertsForProduct } from '../services/restockAlertService.js';
 
 export async function handleGetAdminMe(req, res) {
   return successResponse(res, {
@@ -140,7 +141,7 @@ export async function handleUpdateOrderStatus(req, res, next) {
     // Fetch current order to handle atomic inventory state machine transitions
     const { data: currentOrder, error: fetchErr } = await supabaseAdmin
       .from('orders')
-      .select('id, status, reservation_released_at')
+      .select('id, status, reservation_released_at, reservation_expires_at')
       .eq('id', id)
       .single();
 
@@ -157,14 +158,24 @@ export async function handleUpdateOrderStatus(req, res, next) {
       }
     }
 
-    // 2. If confirming a pending order, confirm via atomic RPC FIRST
-    if (status === 'confirmed' && currentOrder?.status === 'pending_whatsapp' && !currentOrder?.reservation_released_at) {
-      try {
-        await supabaseAdmin.rpc('confirm_order_inventory', {
+    // 2. If confirming a pending or expired order, enforce expiry & confirm via atomic RPC
+    if (status === 'confirmed' && currentOrder?.status !== 'confirmed') {
+      if (currentOrder?.status === 'expired' || (currentOrder?.status === 'pending_whatsapp' && currentOrder?.reservation_expires_at && new Date(currentOrder.reservation_expires_at).getTime() <= Date.now())) {
+        const err = new Error('Order reservation has expired and can no longer be confirmed.');
+        err.statusCode = 409;
+        err.isPublic = true;
+        throw err;
+      }
+      if (currentOrder?.status === 'pending_whatsapp' && !currentOrder?.reservation_released_at) {
+        const { error: confirmErr } = await supabaseAdmin.rpc('confirm_order_inventory', {
           p_order_id: id,
         });
-      } catch (confirmErr) {
-        console.warn('[Admin] confirm_order_inventory warning:', confirmErr.message);
+        if (confirmErr) {
+          const err = new Error(confirmErr.message);
+          err.statusCode = 409;
+          err.isPublic = true;
+          throw err;
+        }
       }
     }
 
@@ -358,6 +369,7 @@ export async function handleUpdateInventory(req, res, next) {
     });
 
     clearProductCatalogCache();
+    triggerRestockAlertsForVariants([variantId]).catch(() => {});
     return successResponse(res, data, 200, 'Inventory stock updated successfully');
   } catch (err) {
     return next(err);
@@ -882,6 +894,7 @@ export async function handleUpdateProduct(req, res, next) {
     });
 
     clearProductCatalogCache();
+    triggerRestockAlertsForProduct(id).catch(() => {});
     return successResponse(res, data, 200, 'Product updated successfully');
   } catch (err) {
     return next(err);
@@ -979,6 +992,7 @@ export async function handleUpdateSellingMode(req, res, next) {
     });
 
     clearProductCatalogCache();
+    triggerRestockAlertsForProduct(id).catch(() => {});
 
     const effectiveTab = !updated.is_active
       ? 'archived'

@@ -185,18 +185,6 @@ router.post('/signup/verify-otp', sensitiveRateLimiter, validate(signupVerifyOtp
       console.warn('[AuthRoutes] Warning on profile upsert:', profileUpsertErr.message);
     }
 
-    // 6. Link eligible guest orders matching this mobile number
-    if (pending.phone_number) {
-      const cleanPhone = pending.phone_number.replace(/[^0-9]/g, '').slice(-10);
-      if (cleanPhone) {
-        await supabaseAdmin
-          .from('orders')
-          .update({ profile_id: userId })
-          .is('profile_id', null)
-          .eq('customer_phone', cleanPhone);
-      }
-    }
-
     // 7. Delete consumed pending signup record
     try {
       await supabaseAdmin.from('pending_signups').delete().eq('email', cleanEmail);
@@ -305,17 +293,6 @@ router.post('/signup', sensitiveRateLimiter, validate(signupSchema), async (req,
       updated_at: new Date().toISOString(),
     });
 
-    // 2.1 Automatically link existing guest orders matching this mobile number
-    if (phoneNumber) {
-      const cleanPhone = phoneNumber.replace(/[^0-9]/g, '').slice(-10);
-      if (cleanPhone) {
-        await supabaseAdmin
-          .from('orders')
-          .update({ profile_id: userId })
-          .is('profile_id', null)
-          .eq('customer_phone', cleanPhone);
-      }
-    }
 
     // 3. Immediately sign in to generate a valid cryptographic session
     const { data: authData, error: signInError } = await supabaseAnon.auth.signInWithPassword({

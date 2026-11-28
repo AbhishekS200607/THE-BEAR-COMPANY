@@ -152,10 +152,40 @@ export function render(container) {
 
   closeModal?.addEventListener('click', () => modal.classList.add('hidden'));
 
-  cForm?.addEventListener('submit', (e) => {
+  cForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    cForm.style.display = 'none';
-    cSuccess?.classList.remove('hidden');
+    const submitBtn = cForm.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const { API_V1 } = await import('../config/api.js');
+      const { showToast } = await import('../components/toast.js');
+      const inputs = Array.from(cForm.querySelectorAll('input, select, textarea'));
+      const payload = Object.fromEntries(inputs.map((el, i) => [el.id || el.name || `field_${i}`, el.value?.trim()]));
+      const res = await fetch(`${API_V1}/forms/careers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: payload['career-name'] || payload.name || null,
+          email: payload['career-email'] || payload.email || null,
+          phone: payload['career-phone'] || payload.phone || null,
+          subject: payload['career-role'] || 'Career Application',
+          message: payload['career-note'] || payload.message || 'Career Application',
+          metadata: payload,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        showToast(json.error?.message || 'Application service unavailable. Please try again later.', 'error');
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      cForm.style.display = 'none';
+      cSuccess?.classList.remove('hidden');
+    } catch {
+      const { showToast } = await import('../components/toast.js');
+      showToast('Application service unavailable. Please try again later.', 'error');
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 
   container.innerHTML = '';

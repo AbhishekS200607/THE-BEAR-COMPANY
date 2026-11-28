@@ -32,6 +32,7 @@ export function set(key, value, ttlMs) {
       ? { __val: value, __exp: Date.now() + ttlMs }
       : value;
     localStorage.setItem(key, JSON.stringify(payload));
+    if (key === 'bear_auth_session') window.dispatchEvent(new Event('bear-session-change'));
   } catch {
     // quota exceeded or private mode
   }

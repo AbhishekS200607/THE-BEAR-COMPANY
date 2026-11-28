@@ -85,7 +85,7 @@ export async function render(container) {
             <div class="md:col-span-4 text-center md:text-left border-b md:border-b-0 md:border-r border-zinc-100 pb-6 md:pb-0 md:pr-8">
               <p class="text-[11px] font-bold uppercase tracking-widest text-zinc-400 font-headline mb-1">OVERALL RATING</p>
               <div class="flex items-baseline justify-center md:justify-start gap-2 mb-2">
-                <span class="font-headline text-5xl font-black text-zinc-950 tracking-tighter" id="metric-avg-score">4.9</span>
+                <span class="font-headline text-5xl font-black text-zinc-950 tracking-tighter" id="metric-avg-score">0.0</span>
                 <span class="text-sm font-bold text-zinc-400 font-headline">/ 5.0</span>
               </div>
               <div class="flex items-center justify-center md:justify-start gap-1 text-amber-500 mb-2" id="metric-stars-container">

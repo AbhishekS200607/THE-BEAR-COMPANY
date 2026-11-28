@@ -67,9 +67,9 @@ function getGuestTokenSecret() {
 /**
  * Generates an expiring, order-specific HMAC-SHA256 token for guest order actions (e.g. cancellation request).
  */
-export function generateGuestOrderToken(orderId, orderNumber, ttlMs = 24 * 60 * 60 * 1000) {
+export function generateGuestOrderToken(orderId, orderNumber, ttlMs = 24 * 60 * 60 * 1000, purpose = 'action') {
   const exp = Date.now() + ttlMs;
-  const payload = `${orderId}:${orderNumber}:${exp}`;
+  const payload = purpose === 'action' ? `${orderId}:${orderNumber}:${exp}` : `${purpose}:${orderId}:${orderNumber}:${exp}`;
   const sig = crypto.createHmac('sha256', getGuestTokenSecret()).update(payload).digest('hex');
   return `${exp}.${sig}`;
 }
@@ -77,7 +77,7 @@ export function generateGuestOrderToken(orderId, orderNumber, ttlMs = 24 * 60 * 
 /**
  * Verifies an order-specific guest action token using constant-time comparison and checks expiry.
  */
-export function verifyGuestOrderToken(token, orderId, orderNumber) {
+export function verifyGuestOrderToken(token, orderId, orderNumber, purpose = 'action') {
   if (!token || typeof token !== 'string' || !orderId || !orderNumber) {
     return { valid: false, reason: 'missing' };
   }
@@ -91,7 +91,7 @@ export function verifyGuestOrderToken(token, orderId, orderNumber) {
 
   const expectedSig = crypto
     .createHmac('sha256', getGuestTokenSecret())
-    .update(`${orderId}:${orderNumber}:${exp}`)
+    .update(purpose === 'action' ? `${orderId}:${orderNumber}:${exp}` : `${purpose}:${orderId}:${orderNumber}:${exp}`)
     .digest('hex');
 
   const providedBuf = Buffer.from(parts[1], 'utf8');

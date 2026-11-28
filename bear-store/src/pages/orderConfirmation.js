@@ -79,15 +79,16 @@ export async function render(container, orderData = null) {
 
   // Empty state if no valid order reference exists (never fabricate fictional order details)
   if (!order || !(order.orderNumber || order.id)) {
+    const safeRefText = refFromUrl ? String(refFromUrl).replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch])) : '';
     container.innerHTML = `
       <div class="w-full max-w-[640px] mx-auto px-4 sm:px-6 pt-24 pb-32 text-center">
         <div class="w-16 h-16 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center mx-auto mb-4">
           <span class="material-symbols-outlined text-[30px] text-zinc-400">receipt_long</span>
         </div>
-        <h1 class="font-headline text-2xl font-extrabold uppercase text-zinc-950 mb-2">${refFromUrl ? 'Receipt Not Found' : 'No Order Receipt Found'}</h1>
+        <h1 class="font-headline text-2xl font-extrabold uppercase text-zinc-950 mb-2">${safeRefText ? 'Receipt Not Found' : 'No Order Receipt Found'}</h1>
         <p class="text-xs sm:text-sm text-zinc-500 mb-6 max-w-md mx-auto">
-          ${refFromUrl
-            ? `No authorized receipt was found for reference "${refFromUrl}". Track your order using your order number and mobile number.`
+          ${safeRefText
+            ? `No authorized receipt was found for reference "${safeRefText}". Track your order using your order number and mobile number.`
             : `We couldn't find an active order reference in this session. Track an existing order using your order number and mobile number, or continue shopping.`}
         </p>
         <div class="flex flex-wrap items-center justify-center gap-3">
@@ -120,16 +121,21 @@ export async function render(container, orderData = null) {
   const serverStatus = String(order.status || 'pending_whatsapp').toLowerCase();
   const isPreorderOrder = Boolean(order.isPreorder || order.orderType === 'preorder');
   const isServerConfirmed = ['confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'].includes(serverStatus);
-  const isCancelled = serverStatus === 'cancelled' || serverStatus === 'expired';
+  const isExpired = serverStatus === 'expired' || (serverStatus === 'pending_whatsapp' && order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() <= Date.now());
+  const isCancelled = serverStatus === 'cancelled' || isExpired;
 
-  const statusBadgeLabel = isCancelled
-    ? 'CANCELLED / EXPIRED'
+  const statusBadgeLabel = isExpired
+    ? 'EXPIRED · PLACE A NEW ORDER'
+    : isCancelled
+    ? 'CANCELLED'
     : isServerConfirmed
     ? 'ORDER CONFIRMED'
     : isPreorderOrder
     ? 'PREORDER REQUEST RECEIVED · AWAITING STORE CONFIRMATION'
-    : 'RESERVED — AWAITING STORE CONFIRMATION';
-  const statusHeadline = isCancelled
+    : 'ORDER REQUEST RECEIVED · AWAITING STORE CONFIRMATION';
+  const statusHeadline = isExpired
+    ? 'Expired · Place a new order.'
+    : isCancelled
     ? 'This Reservation Was Cancelled.'
     : isServerConfirmed
     ? (isSow ? 'Your SOW Drop Is Confirmed.' : 'Your Drop Is Confirmed.')

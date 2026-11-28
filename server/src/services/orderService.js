@@ -70,7 +70,7 @@ export async function createOrder({
     p_delivery_state: deliveryState,
     p_delivery_pincode: deliveryPincode,
     p_items: items,
-    p_expiry_minutes: env.RESERVATION_EXPIRY_MINUTES || 120,
+    p_expiry_minutes: env.RESERVATION_EXPIRY_MINUTES || 7200,
     p_customer_email: customerEmail || null,
     p_coupon_code: couponCode || null,
   });
@@ -158,6 +158,7 @@ export async function createOrder({
       orderType: order.order_type || 'regular',
       isPreorder: order.order_type === 'preorder',
       guestActionToken,
+      guestClaimToken: generateGuestOrderToken(order.id, order.order_number, 24 * 60 * 60 * 1000, 'claim'),
       customerName: order.customer_name,
       customerEmail: order.customer_email || customerEmail || null,
       customerPhone: order.customer_phone,

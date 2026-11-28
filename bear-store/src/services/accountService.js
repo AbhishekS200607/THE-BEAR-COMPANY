@@ -21,6 +21,7 @@ const STORAGE_KEYS = {
     localStorage.removeItem(STORAGE_KEYS.addresses);
     localStorage.removeItem('bear_auth_mode');
     localStorage.removeItem('bear_auth_session');
+    window.dispatchEvent(new Event('bear-session-change'));
   }
 })();
 
@@ -85,6 +86,7 @@ export async function refreshSession() {
 export function clearInvalidSession() {
   try {
     localStorage.removeItem('bear_auth_session');
+    window.dispatchEvent(new Event('bear-session-change'));
     localStorage.removeItem('bear_auth_mode');
     document.cookie = 'bear_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
   } catch {}
@@ -370,22 +372,9 @@ export function deleteAddress(id) {
 
 // ── ORDER CRUD ───────────────────────────────────────────────
 export async function getDemoOrders() {
-  const localOrders = get(STORAGE_KEYS.orders) || [];
-
-  if (hasAuth()) {
+  if (!hasAuth()) return [];
+  {
     try {
-      // 1. If this device has local guest orders, attempt to link/claim them on the backend
-      if (localOrders.length > 0) {
-        const orderNumbers = localOrders.map((o) => o.orderNumber || o.id).filter(Boolean);
-        const currentUser = get(STORAGE_KEYS.user);
-        const phoneNumber = currentUser?.phone || undefined;
-
-        await authFetch(`${API_BASE}/customer/claim-orders`, {
-          method: 'POST',
-          body: JSON.stringify({ orderNumbers, phoneNumber }),
-        });
-      }
-
       // 2. Query all authenticated orders belonging to this customer from the database
       const res = await authFetch(`${API_BASE}/customer/orders`);
       if (res && res.ok) {
@@ -410,7 +399,6 @@ export async function getDemoOrders() {
             trackingUrl: o.trackingUrl,
           }));
 
-          set(STORAGE_KEYS.orders, remoteOrders);
           return remoteOrders;
         }
       }
@@ -419,7 +407,7 @@ export async function getDemoOrders() {
     }
   }
 
-  return localOrders;
+  throw new Error('Could not load orders');
 }
 
 export function addOrder(order) {
