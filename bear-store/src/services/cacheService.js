@@ -62,6 +62,17 @@ export function invalidate(key) {
   try { sessionStorage.removeItem(PREFIX + key); } catch { /* ignore */ }
 }
 
+export function invalidatePrefix(prefix) {
+  for (const key of memStore.keys()) {
+    if (key.startsWith(prefix)) memStore.delete(key);
+  }
+  try {
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith(PREFIX + prefix))
+      .forEach((k) => sessionStorage.removeItem(k));
+  } catch { /* ignore */ }
+}
+
 export function invalidateAll() {
   memStore.clear();
   try {
@@ -108,4 +119,4 @@ export const CACHE_KEYS = {
   ADDRESSES: 'account_addresses',
 };
 
-export default { get, set, invalidate, invalidateAll, remember, CACHE_KEYS };
+export default { get, set, invalidate, invalidatePrefix, invalidateAll, remember, CACHE_KEYS };

@@ -21,26 +21,42 @@ import { getIcon } from './utils/icons.js';
 const app = document.getElementById('app');
 
 const SECTIONS = {
-  dashboard:     { label: 'Dashboard',            icon: 'dashboard',        render: renderDashboard, role: 'admin' },
-  fulfillment:   { label: 'Fulfillment Centre',   icon: 'fulfillment',      render: renderFulfillment, role: 'admin' },
-  orders:        { label: 'Orders Queue',         icon: 'orders',           render: renderOrders, role: 'admin' },
-  inventory:     { label: 'Inventory Matrix',     icon: 'inventory',        render: renderInventory, role: 'admin' },
-  products:      { label: 'Products',             icon: 'products',         render: renderProducts, role: 'admin' },
-  categories:    { label: 'Categories',           icon: 'categories',       render: renderCategories, role: 'admin' },
-  reviews:       { label: 'Customer Reviews',     icon: 'reviews',          render: renderReviews, role: 'admin' },
-  cancellations: { label: 'Cancellations',        icon: 'cancellations',    render: renderCancellations, role: 'admin' },
-  customers:     { label: 'Customer CRM',         icon: 'customers',        render: renderCustomers, role: 'admin' },
-  shipping:      { label: 'Shipping & Logistics', icon: 'shipping',         render: renderShipping, role: 'admin' },
-  discounts:     { label: 'Discounts & Coupons',  icon: 'discounts',        render: renderDiscounts, role: 'admin' },
-  promotions:    { label: 'Promotions & Banners', icon: 'promotions',       render: renderPromotions, role: 'admin' },
-  notifications: { label: 'Notifications',        icon: 'notifications',    render: renderNotifications, role: 'admin' },
-  staff:         { label: 'Staff & Audit Logs',   icon: 'staff',            render: renderStaff, role: 'super_admin' },
-  settings:      { label: 'Store Settings',       icon: 'settings',         render: renderSettings, role: 'super_admin' },
+  dashboard:     { label: 'Dashboard',          icon: 'dashboard',     render: renderDashboard, role: 'admin' },
+  products:      { label: 'Products',           icon: 'products',      render: renderProducts, role: 'admin' },
+  categories:    { label: 'Categories',         icon: 'categories',    render: renderCategories, role: 'admin' },
+  inventory:     { label: 'Inventory',          icon: 'inventory',     render: renderInventory, role: 'admin' },
+  reviews:       { label: 'Reviews',            icon: 'reviews',       render: renderReviews, role: 'admin' },
+  orders:        { label: 'All Orders',         icon: 'orders',        render: renderOrders, role: 'admin' },
+  fulfillment:   { label: 'Fulfilment',         icon: 'fulfillment',   render: renderFulfillment, role: 'admin' },
+  shipping:      { label: 'Shipping',           icon: 'shipping',      render: renderShipping, role: 'admin' },
+  cancellations: { label: 'Cancellations',      icon: 'cancellations', render: renderCancellations, role: 'admin' },
+  notifications: { label: 'Notifications',      icon: 'notifications', render: renderNotifications, role: 'admin' },
+  customers:     { label: 'Customers',          icon: 'customers',     render: renderCustomers, role: 'admin' },
+  discounts:     { label: 'Coupons',            icon: 'discounts',     render: renderDiscounts, role: 'admin' },
+  promotions:    { label: 'Promotions',         icon: 'promotions',    render: renderPromotions, role: 'admin' },
+  settings:      { label: 'Store Settings',     icon: 'settings',      render: renderSettings, role: 'super_admin' },
+  staff:         { label: 'Staff & Audit Logs', icon: 'staff',         render: renderStaff, role: 'super_admin' },
 };
 
 let currentSection = 'dashboard';
 let currentAdmin = null;
 let clockInterval = null;
+
+export function navigateAdmin(section, opts = {}) {
+  if (!SECTIONS[section]) return;
+  if (!currentAdmin?.isSuperAdmin && (section === 'staff' || section === 'settings')) {
+    section = 'dashboard';
+  }
+  if (opts && Object.keys(opts).length > 0) {
+    window.__adminNavState = { section, ...opts };
+  }
+  currentSection = section;
+  window.location.hash = `#${section}`;
+  updateActiveLink();
+  updateHeaderTitle();
+  closeMobileDrawer();
+  loadActiveSection();
+}
 
 async function init() {
   const authed = await isAuthenticated();
@@ -50,7 +66,6 @@ async function init() {
     return;
   }
 
-  // Fetch verified profile from backend
   currentAdmin = await getAdminMe();
   if (!currentAdmin) {
     await logout();
@@ -58,7 +73,6 @@ async function init() {
     return;
   }
 
-  // Role guard: if user is not super_admin and tries to access system screens, redirect to dashboard
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   const isSuperAdmin = currentAdmin.isSuperAdmin;
   if (!isSuperAdmin && (hash === 'staff' || hash === 'settings')) {
@@ -71,52 +85,46 @@ async function init() {
   renderShell();
 }
 
+function closeMobileDrawer() {
+  document.getElementById('admin-sidebar')?.classList.remove('open');
+  document.getElementById('admin-sidebar-backdrop')?.classList.remove('open');
+}
+
+function updateHeaderTitle() {
+  const titleEl = document.getElementById('admin-header-title');
+  const iconEl = document.getElementById('admin-header-icon');
+  if (titleEl) titleEl.textContent = SECTIONS[currentSection]?.label || 'Dashboard';
+  if (iconEl) iconEl.innerHTML = getIcon(SECTIONS[currentSection]?.icon || 'dashboard');
+}
+
 function renderShell() {
   app.innerHTML = `
-    <div style="display:flex;height:100vh;overflow:hidden;background:#09090b;">
-      
-      <!-- ── Left Fixed Sidebar ────────────────────────────────────────────────── -->
-      <aside style="width:260px;min-width:260px;background:#111113;border-right:1px solid #27272a;display:flex;flex-direction:column;justify-content:space-between;">
-        
-        <!-- Sidebar Brand & Nav -->
-        <div style="overflow-y:auto;padding:20px 14px;">
-          <!-- Brand Badge -->
-          <div style="padding:0 8px 18px 8px;border-bottom:1px solid #1f1f23;margin-bottom:16px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#f4f4f5;">
-                BEAR<span style="color:#71717a;">.</span>
+    <div class="admin-shell">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+
+      <!-- Left Sidebar (220px desktop, drawer on mobile) -->
+      <aside id="admin-sidebar" class="admin-sidebar">
+        <div style="overflow-y:auto;padding:16px 12px;">
+          <div style="padding:0 8px 14px 8px;border-bottom:1px solid var(--border-subtle);margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:var(--text-main);">
+                BEAR<span style="color:var(--text-secondary);">.</span>
               </p>
-              <span class="badge badge-bear" style="font-size:10px;">ADMIN CONSOLE</span>
+              <p style="font-size:11px;color:var(--text-secondary);">Admin</p>
             </div>
-            <p style="font-size:11px;color:#71717a;margin-top:2px;">Performance Wear Pvt. Ltd.</p>
+            <button id="admin-mobile-close-btn" class="admin-mobile-menu-btn" aria-label="Close menu">
+              ${getIcon('close')}
+            </button>
           </div>
 
-          <!-- Navigation Links Grouped -->
-          <nav style="display:flex;flex-direction:column;gap:18px;">
-            
-            <!-- Group 1: OVERVIEW -->
+          <nav style="display:flex;flex-direction:column;gap:14px;" aria-label="Admin Navigation">
             <div>
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#52525b;padding:0 8px 6px 8px;">
-                OVERVIEW
-              </p>
               ${renderNavLink('dashboard')}
             </div>
 
-            <!-- Group 2: FULFILLMENT & LOGISTICS -->
             <div>
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#52525b;padding:0 8px 6px 8px;">
-                LOGISTICS & DISPATCH
-              </p>
-              ${renderNavLink('fulfillment')}
-              ${renderNavLink('orders')}
-              ${renderNavLink('cancellations')}
-              ${renderNavLink('shipping')}
-            </div>
-
-            <!-- Group 3: CATALOG & INVENTORY -->
-            <div>
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#52525b;padding:0 8px 6px 8px;">
-                CATALOG & INVENTORY
+              <p style="font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-secondary);padding:0 10px 4px 10px;">
+                Catalogue
               </p>
               ${renderNavLink('products')}
               ${renderNavLink('categories')}
@@ -124,104 +132,108 @@ function renderShell() {
               ${renderNavLink('reviews')}
             </div>
 
-            <!-- Group 4: MARKETING & CRM -->
             <div>
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#52525b;padding:0 8px 6px 8px;">
-                GROWTH & CRM
+              <p style="font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-secondary);padding:0 10px 4px 10px;">
+                Orders
               </p>
-              ${renderNavLink('customers')}
-              ${renderNavLink('discounts')}
-              ${renderNavLink('promotions')}
-              ${renderNavLink('notifications')}
+              ${renderNavLink('orders')}
+              ${renderNavLink('fulfillment')}
+              ${renderNavLink('shipping')}
+              ${renderNavLink('cancellations')}
             </div>
 
-            <!-- Group 5: SYSTEM (Super Admin Only) -->
+            <div>
+              ${renderNavLink('notifications')}
+              ${renderNavLink('customers')}
+            </div>
+
+            <div>
+              <p style="font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-secondary);padding:0 10px 4px 10px;">
+                Marketing
+              </p>
+              ${renderNavLink('discounts')}
+              ${renderNavLink('promotions')}
+            </div>
+
             ${currentAdmin.isSuperAdmin ? `
               <div>
-                <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#52525b;padding:0 8px 6px 8px;">
-                  SYSTEM & SECURITY
+                <p style="font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-secondary);padding:0 10px 4px 10px;">
+                  Settings
                 </p>
-                ${renderNavLink('staff')}
                 ${renderNavLink('settings')}
+                ${renderNavLink('staff')}
               </div>
             ` : ''}
           </nav>
         </div>
 
-        <!-- Sidebar Footer & Admin User Card -->
-        <div style="padding:14px;border-top:1px solid #1f1f23;background:#0d0d0f;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <div style="overflow:hidden;padding-right:8px;">
-              <p style="font-size:12px;font-weight:600;color:#f4f4f5;font-family:'Space Grotesk',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <div style="padding:12px;border-top:1px solid var(--border-subtle);background:#FAFAFA;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px;">
+            <div style="overflow:hidden;">
+              <p style="font-size:12.5px;font-weight:600;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                 ${currentAdmin.fullName || 'Store Staff'}
               </p>
-              <p style="font-size:10px;color:#71717a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <p style="font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                 ${currentAdmin.email}
               </p>
             </div>
-            ${currentAdmin.isSuperAdmin 
-              ? '<span class="badge badge-amber" style="font-size:9px;white-space:nowrap;">SUPER ADMIN</span>' 
-              : '<span class="badge badge-blue" style="font-size:9px;white-space:nowrap;">OPS MANAGER</span>'}
+            ${currentAdmin.isSuperAdmin
+              ? '<span class="badge badge-amber" style="font-size:10px;">Super Admin</span>'
+              : '<span class="badge badge-blue" style="font-size:10px;">Admin</span>'}
           </div>
 
           <div style="display:flex;gap:6px;">
-            <a href="/" target="_blank" rel="noopener" class="admin-btn" style="flex:1;justify-content:center;padding:5px 8px;font-size:10px;text-decoration:none;">
-              <span style="display:flex;align-items:center;">${getIcon('arrowRight')}</span>
+            <a href="/" target="_blank" rel="noopener" class="admin-btn" style="flex:1;padding:6px 10px;font-size:12px;">
               <span>Storefront</span>
             </a>
-            <button id="admin-logout-btn" class="admin-btn danger" style="padding:5px 10px;font-size:10px;" title="Sign out of console">
-              <span style="display:flex;align-items:center;">${getIcon('close')}</span>
+            <button id="admin-logout-btn" class="admin-btn danger" style="padding:6px 10px;font-size:12px;" title="Sign out">
+              Sign out
             </button>
           </div>
         </div>
       </aside>
 
-      <!-- ── Main Workspace Area ───────────────────────────────────────────────── -->
-      <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
-        
-        <!-- Top Executive Bar -->
-        <header style="height:56px;background:#111113;border-bottom:1px solid #27272a;display:flex;align-items:center;justify-content:space-between;padding:0 24px;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="display:flex;align-items:center;color:#71717a;">${getIcon(SECTIONS[currentSection]?.icon || 'dashboard')}</span>
-            <span style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;letter-spacing:-0.01em;">
+      <!-- Main Workspace -->
+      <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;">
+        <header style="height:56px;background:var(--bg-surface);border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;padding:0 20px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button id="admin-mobile-menu-btn" class="admin-mobile-menu-btn" aria-label="Open navigation">
+              <span class="material-symbols-outlined">menu</span>
+            </button>
+            <span id="admin-header-icon" style="display:flex;align-items:center;color:var(--text-secondary);">${getIcon(SECTIONS[currentSection]?.icon || 'dashboard')}</span>
+            <span id="admin-header-title" style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--text-main);">
               ${SECTIONS[currentSection]?.label || 'Dashboard'}
             </span>
-            <span style="font-size:12px;color:#52525b;">/ Console</span>
           </div>
 
-          <!-- Live Digital Clock & Operational Status -->
-          <div style="display:flex;align-items:center;gap:16px;">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;animation:pulse 2s infinite;"></span>
-              <span style="font-size:11px;font-family:'Space Grotesk',sans-serif;color:#a1a1aa;letter-spacing:0.04em;">SYSTEM LIVE</span>
-            </div>
-            <div id="live-clock" style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:#71717a;font-variant-numeric:tabular-nums;border-left:1px solid #27272a;padding-left:16px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div id="live-clock" style="font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums;">
               --:--:-- IST
             </div>
           </div>
         </header>
 
-        <!-- Dynamic Content Mount -->
-        <main id="section-mount" style="flex:1;overflow-y:auto;padding:24px;background:#09090b;"></main>
+        <main id="section-mount" style="flex:1;overflow-y:auto;padding:24px;background:var(--bg-page);"></main>
       </div>
-
     </div>
   `;
 
-  // Attach nav click handlers
   app.querySelectorAll('.sidebar-link').forEach(link => {
     link.addEventListener('click', () => {
       const target = link.dataset.section;
       if (target && SECTIONS[target]) {
-        currentSection = target;
-        window.location.hash = `#${target}`;
-        updateActiveLink();
-        loadActiveSection();
+        navigateAdmin(target);
       }
     });
   });
 
-  // Attach logout handler
+  app.querySelector('#admin-mobile-menu-btn')?.addEventListener('click', () => {
+    document.getElementById('admin-sidebar')?.classList.add('open');
+    document.getElementById('admin-sidebar-backdrop')?.classList.add('open');
+  });
+  app.querySelector('#admin-mobile-close-btn')?.addEventListener('click', closeMobileDrawer);
+  app.querySelector('#admin-sidebar-backdrop')?.addEventListener('click', closeMobileDrawer);
+
   app.querySelector('#admin-logout-btn')?.addEventListener('click', async () => {
     if (confirm('Sign out of BEAR Admin Console?')) {
       await logout();
@@ -237,7 +249,7 @@ function renderNavLink(key) {
   const item = SECTIONS[key];
   const isActive = key === currentSection;
   return `
-    <button class="sidebar-link ${isActive ? 'active' : ''}" data-section="${key}">
+    <button class="sidebar-link ${isActive ? 'active' : ''}" data-section="${key}" aria-current="${isActive ? 'page' : 'false'}">
       <span style="display:flex;align-items:center;">${getIcon(item.icon)}</span>
       <span>${item.label}</span>
     </button>
@@ -246,11 +258,9 @@ function renderNavLink(key) {
 
 function updateActiveLink() {
   app.querySelectorAll('.sidebar-link').forEach(btn => {
-    if (btn.dataset.section === currentSection) {
-      btn.classList.add('active');
-    } else {
-      btn.classList.remove('active');
-    }
+    const active = btn.dataset.section === currentSection;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
   });
 }
 
@@ -276,7 +286,6 @@ function startLiveClock() {
   clockInterval = setInterval(tick, 1000);
 }
 
-// Global hash change listener
 window.addEventListener('hashchange', () => {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (SECTIONS[hash] && hash !== currentSection) {
@@ -286,6 +295,8 @@ window.addEventListener('hashchange', () => {
     }
     currentSection = hash;
     updateActiveLink();
+    updateHeaderTitle();
+    closeMobileDrawer();
     loadActiveSection();
   }
 });

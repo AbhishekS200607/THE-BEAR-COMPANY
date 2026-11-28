@@ -1,8 +1,9 @@
 import { collections } from '../data/collections.js';
-import { remember, invalidate } from './cacheService.js';
+import { remember, invalidate, invalidatePrefix } from './cacheService.js';
 import { API_V1 } from '../config/api.js';
 
 const API_BASE = API_V1;
+const STORE_CACHE_TTL_MS = 15 * 1000;
 
 let catalogStatus = {
   source: 'live', // 'live' | 'empty' | 'error'
@@ -13,15 +14,29 @@ export function getCatalogStatus() {
   return { ...catalogStatus, isStale: catalogStatus.source === 'error' };
 }
 
-export function retryCatalogLoad() {
+export function invalidateProductCaches(slug = null) {
   invalidate('all_live_products');
+  invalidatePrefix('products:');
+  invalidatePrefix('featured:');
+  invalidatePrefix('bestsellers:');
+  invalidatePrefix('newArrivals:');
+  invalidatePrefix('search:');
+  if (slug) {
+    invalidate(`product:${slug}`);
+  } else {
+    invalidatePrefix('product:');
+  }
+}
+
+export function retryCatalogLoad() {
+  invalidateProductCaches();
   return fetchAllLiveProducts();
 }
 
 async function fetchAllLiveProducts() {
   return remember('all_live_products', async () => {
     try {
-      const res = await fetch(`${API_BASE}/products`);
+      const res = await fetch(`${API_BASE}/products`, { cache: 'no-store' });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -41,7 +56,7 @@ async function fetchAllLiveProducts() {
       };
       throw err;
     }
-  }, 2 * 60 * 1000);
+  }, STORE_CACHE_TTL_MS);
 }
 
 export async function getAllActiveProducts() {
@@ -90,7 +105,16 @@ function normalizeProduct(p) {
     variants: p.variants || p.sizes || [],
     imagesByColour: p.imagesByColour || null,
     primaryImageByColour: p.primaryImageByColour || null,
+    sellingMode: p.sellingMode || p.selling_mode || 'regular',
+    effectiveStatus:
+      p.effectiveStatus ||
+      (p.isComingSoon ? 'coming_soon' : p.isPreorder ? 'preorder' : p.isStockout ? 'stockout' : 'in_stock'),
     isComingSoon: Boolean(p.isComingSoon),
+    isPreorder: Boolean(p.isPreorder),
+    isStockout: Boolean(p.isStockout),
+    comingSoonLaunchDate: p.comingSoonLaunchDate || p.coming_soon_launch_date || null,
+    preorderClosingDate: p.preorderClosingDate || p.preorder_closing_date || null,
+    preorderDispatchWindow: p.preorderDispatchWindow || p.preorder_dispatch_window || null,
   };
 }
 
@@ -147,13 +171,16 @@ export async function getProducts(mode, filters = {}, sort = 'featured') {
     }
 
     return result;
-  }, 60 * 1000); // 1 min cache
+  }, STORE_CACHE_TTL_MS);
 }
 
-export async function getProductBySlug(slug) {
+export async function getProductBySlug(slug, { forceRefresh = false } = {}) {
+  if (forceRefresh) {
+    invalidate(`product:${slug}`);
+  }
   return remember(`product:${slug}`, async () => {
     try {
-      const res = await fetch(`${API_BASE}/products/${encodeURIComponent(slug)}`);
+      const res = await fetch(`${API_BASE}/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -166,7 +193,7 @@ export async function getProductBySlug(slug) {
       console.warn('[BEAR Store] Could not fetch product by slug from API:', err.message);
       throw err;
     }
-  }, 60 * 1000);
+  }, STORE_CACHE_TTL_MS);
 }
 
 export async function getCollections(mode) {
@@ -187,7 +214,7 @@ export async function searchProducts(query, mode) {
           (p.category || '').toLowerCase().includes(q) ||
           (p.description || '').toLowerCase().includes(q))
     );
-  }, 2 * 60 * 1000);
+  }, STORE_CACHE_TTL_MS);
 }
 
 export async function getFeatured(mode) {

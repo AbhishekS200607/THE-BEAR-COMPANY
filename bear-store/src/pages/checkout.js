@@ -924,20 +924,23 @@ export async function render(container) {
     }
 
     // Stage 1: Verification Pending Screen (Server status is Reserved / pending_whatsapp)
+    const isPreorderOrder = Boolean(order.isPreorder || order.orderType === 'preorder');
     function renderVerificationPendingScreen() {
       container.innerHTML = `
         <div class="max-w-[720px] mx-auto px-4 sm:px-6 md:px-gutter-desktop py-12 md:py-16 text-center">
           <!-- Pending Status Indicator -->
           <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold uppercase tracking-wider mb-4 shadow-2xs">
             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span>Reserved — Awaiting Store Confirmation</span>
+            <span>${isPreorderOrder ? 'Preorder request received · Awaiting store confirmation' : 'Reserved — Awaiting Store Confirmation'}</span>
           </div>
 
           <h1 class="font-headline text-2xl md:text-3xl font-extrabold uppercase text-zinc-950 mb-2">
-            Order Reserved: ${order.orderNumber}
+            ${isPreorderOrder ? `Preorder Request: ${order.orderNumber}` : `Order Reserved: ${order.orderNumber}`}
           </h1>
           <p class="text-xs sm:text-sm text-zinc-600 mb-6 leading-relaxed max-w-lg mx-auto">
-            Your stock is reserved. Send the pre-filled WhatsApp message to our store team — <strong>your status will update to Confirmed once the store verifies your message</strong>.
+            ${isPreorderOrder
+              ? 'Your preorder request has been recorded. Send the pre-filled WhatsApp message to our store team — <strong>dispatch timing will be confirmed on WhatsApp</strong>.'
+              : 'Your stock is reserved. Send the pre-filled WhatsApp message to our store team — <strong>your status will update to Confirmed once the store verifies your message</strong>.'}
           </p>
 
           <!-- Order Summary Card -->
@@ -1004,13 +1007,15 @@ export async function render(container) {
           id: order.orderNumber,
           orderNumber: order.orderNumber,
           backendId: order.backendId || null,
+          isPreorder: isPreorderOrder,
+          orderType: order.orderType || (isPreorderOrder ? 'preorder' : 'regular'),
           status: order.status || 'pending_whatsapp',
           date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
           items: (order.items || []).map(i => ({ name: i.name, size: i.size, colour: i.colour, qty: i.quantity || 1, price: i.price })),
           address: { name: fullName, line: address, city, state, pin: pincode, mobile },
           payment: 'WhatsApp-Assisted Order (No Online Payment Gateway)',
           shipping: 'Pending · Confirmed on WhatsApp',
-          eta: 'Confirmed on WhatsApp',
+          eta: order.estimatedDelivery || (isPreorderOrder ? 'Dispatch timing will be confirmed on WhatsApp.' : 'Confirmed on WhatsApp'),
           coupon: activeCoupon ? activeCoupon.code : null,
           discount: serverDiscount,
           grandTotal: serverTotal,

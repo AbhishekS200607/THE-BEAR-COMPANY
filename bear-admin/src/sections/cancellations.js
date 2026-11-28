@@ -5,7 +5,7 @@ import { getIcon } from '../utils/icons.js';
 export async function renderCancellations(container, filter = 'all') {
   container.innerHTML = `
     <div style="padding:32px;display:flex;justify-content:center;align-items:center;">
-      <p style="color:#71717a;font-size:13px;">Loading cancellations & requests...</p>
+      <p style="color:var(--text-secondary);font-size:13px;">Loading cancellations & requests...</p>
     </div>
   `;
 
@@ -13,12 +13,13 @@ export async function renderCancellations(container, filter = 'all') {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:24px;">
-        <div style="background:#271214;border:1px solid #7f1d1d;padding:16px;border-radius:4px;color:#fca5a5;font-size:13px;">
-          Failed to load cancellations: ${_error}
-        </div>
+      <div class="card" style="padding:40px;text-align:center;">
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Couldn’t load this list.</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
+        <button id="cancel-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
+    container.querySelector('#cancel-retry-btn')?.addEventListener('click', () => renderCancellations(container, filter));
     return;
   }
 
@@ -40,19 +41,15 @@ export async function renderCancellations(container, filter = 'all') {
   const totalValue = allCancellations.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
   container.innerHTML = `
-    <div style="padding:24px;display:flex;flex-direction:column;gap:20px;">
+    <div style="display:flex;flex-direction:column;gap:20px;">
       
       <!-- Top Title Bar -->
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+      <div class="section-header" style="margin-bottom:0;">
         <div>
-          <h1 style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;letter-spacing:-0.03em;color:#f4f4f5;">
-            Cancellations &amp; Return Requests
-          </h1>
-          <p style="font-size:12px;color:#71717a;margin-top:4px;">
-            Dedicated desk for reviewing customer cancellation requests, reasons, and releasing stock.
-          </p>
+          <h1 class="section-title">Cancellations &amp; Return Requests</h1>
+          <p class="section-subtitle">Review customer cancellation requests, reasons, and restock cancelled orders.</p>
         </div>
-        <button id="refresh-cancellations-btn" class="admin-btn" style="padding:6px 14px;font-size:11px;display:flex;align-items:center;gap:6px;">
+        <button id="refresh-cancellations-btn" class="admin-btn">
           <span style="display:inline-flex;align-items:center;">${getIcon('refresh')}</span>
           <span>Refresh List</span>
         </button>
@@ -60,61 +57,61 @@ export async function renderCancellations(container, filter = 'all') {
 
       <!-- Metric Summary Cards -->
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:14px;">
-        <div style="background:#111113;border:1px solid #27272a;padding:16px;border-radius:6px;">
-          <p style="font-size:11px;color:#a1a1aa;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;letter-spacing:0.05em;">Pending Desk Review</p>
+        <div class="card" style="padding:16px;">
+          <p style="font-size:12px;color:var(--text-secondary);font-weight:600;">Pending Review</p>
           <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px;">
-            <span style="font-size:24px;font-weight:700;color:${pendingRequests.length > 0 ? '#f59e0b' : '#f4f4f5'};font-family:'Space Grotesk',sans-serif;">${pendingRequests.length}</span>
-            <span style="font-size:11px;color:#71717a;">requires action</span>
+            <span style="font-size:26px;font-weight:700;color:${pendingRequests.length > 0 ? 'var(--pending-text)' : 'var(--text-main)'};font-family:'Space Grotesk',sans-serif;">${pendingRequests.length}</span>
+            <span style="font-size:12px;color:var(--text-secondary);">requires action</span>
           </div>
         </div>
 
-        <div style="background:#111113;border:1px solid #27272a;padding:16px;border-radius:6px;">
-          <p style="font-size:11px;color:#a1a1aa;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;letter-spacing:0.05em;">Total Cancelled</p>
+        <div class="card" style="padding:16px;">
+          <p style="font-size:12px;color:var(--text-secondary);font-weight:600;">Total Cancelled</p>
           <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px;">
-            <span style="font-size:24px;font-weight:700;color:#ef4444;font-family:'Space Grotesk',sans-serif;">${approvedCancelled.length}</span>
-            <span style="font-size:11px;color:#71717a;">orders restocked</span>
+            <span style="font-size:26px;font-weight:700;color:var(--error-text);font-family:'Space Grotesk',sans-serif;">${approvedCancelled.length}</span>
+            <span style="font-size:12px;color:var(--text-secondary);">orders restocked</span>
           </div>
         </div>
 
-        <div style="background:#111113;border:1px solid #27272a;padding:16px;border-radius:6px;">
-          <p style="font-size:11px;color:#a1a1aa;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;letter-spacing:0.05em;">Total Impact Value</p>
+        <div class="card" style="padding:16px;">
+          <p style="font-size:12px;color:var(--text-secondary);font-weight:600;">Total Value</p>
           <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px;">
-            <span style="font-size:24px;font-weight:700;color:#f4f4f5;font-family:'Space Grotesk',sans-serif;">${fmtCurrency(totalValue)}</span>
+            <span style="font-size:26px;font-weight:700;color:var(--text-main);font-family:'Space Grotesk',sans-serif;">${fmtCurrency(totalValue)}</span>
           </div>
         </div>
       </div>
 
       <!-- Filter Tabs -->
-      <div style="display:flex;gap:8px;border-bottom:1px solid #27272a;padding-bottom:12px;">
-        <button class="admin-btn cancel-filter ${filter === 'all' ? 'primary' : ''}" data-filter="all" style="padding:6px 14px;font-size:11px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button class="admin-btn cancel-filter ${filter === 'all' ? 'primary' : ''}" data-filter="all">
           All Records (${allCancellations.length})
         </button>
-        <button class="admin-btn cancel-filter ${filter === 'pending' ? 'primary' : ''}" data-filter="pending" style="padding:6px 14px;font-size:11px;">
+        <button class="admin-btn cancel-filter ${filter === 'pending' ? 'primary' : ''}" data-filter="pending">
           Pending Review (${pendingRequests.length})
         </button>
-        <button class="admin-btn cancel-filter ${filter === 'approved' ? 'primary' : ''}" data-filter="approved" style="padding:6px 14px;font-size:11px;">
+        <button class="admin-btn cancel-filter ${filter === 'approved' ? 'primary' : ''}" data-filter="approved">
           Cancelled &amp; Restocked (${approvedCancelled.length})
         </button>
       </div>
 
       <!-- Cancellations Table -->
-      <div style="background:#111113;border:1px solid #27272a;border-radius:6px;overflow-x:auto;">
+      <div class="card table-scroll">
         ${
           filtered.length === 0
-            ? `<div style="padding:48px 24px;text-align:center;color:#71717a;font-size:12px;">
-                 No cancellation records found under this filter.
+            ? `<div style="padding:48px 24px;text-align:center;color:var(--text-secondary);font-size:14px;">
+                 No results match these filters.
                </div>`
             : `
-          <table class="admin-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+          <table>
             <thead>
-              <tr style="border-bottom:1px solid #27272a;text-align:left;color:#71717a;font-size:11px;text-transform:uppercase;">
-                <th style="padding:12px 16px;">Order Ref</th>
-                <th style="padding:12px 16px;">Customer</th>
-                <th style="padding:12px 16px;">Cancellation Reason</th>
-                <th style="padding:12px 16px;">Items</th>
-                <th style="padding:12px 16px;">Amount</th>
-                <th style="padding:12px 16px;">Review Status</th>
-                <th style="padding:12px 16px;text-align:right;">Actions</th>
+              <tr>
+                <th>Order Ref</th>
+                <th>Customer</th>
+                <th>Reason</th>
+                <th>Items</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -125,56 +122,52 @@ export async function renderCancellations(container, filter = 'all') {
                   const reasonText = reasonMatch ? reasonMatch[1].trim() : (o.status === 'cancelled' ? (o.adminNotes || 'Direct cancellation') : 'Not specified');
 
                   return `
-                    <tr style="border-bottom:1px solid #1c1c1f;">
-                      <td style="padding:12px 16px;font-family:'Space Grotesk',sans-serif;font-weight:600;color:#f4f4f5;">
+                    <tr>
+                      <td style="font-family:monospace;font-weight:600;color:var(--text-main);">
                         ${o.orderNumber}
                       </td>
-                      <td style="padding:12px 16px;">
-                        <p style="color:#e4e4e7;font-weight:500;">${o.customerName}</p>
-                        <p style="font-size:11px;color:#71717a;">+91 ${o.customerPhone}</p>
+                      <td>
+                        <p style="color:var(--text-main);font-weight:600;">${o.customerName}</p>
+                        <p style="font-size:12px;color:var(--text-secondary);">+91 ${o.customerPhone}</p>
                       </td>
-                      <td style="padding:12px 16px;max-width:260px;">
-                        <div style="background:${isPending ? '#27170a' : '#1c1c1f'};border:1px solid ${isPending ? '#78350f' : '#27272a'};padding:6px 10px;border-radius:4px;">
-                          <p style="font-size:11px;color:${isPending ? '#fcd34d' : '#d4d4d8'};font-weight:600;">
+                      <td style="max-width:260px;">
+                        <div style="background:${isPending ? 'var(--pending-bg)' : '#FAFAFA'};border:1px solid ${isPending ? '#FDE68A' : 'var(--border-subtle)'};padding:8px 10px;border-radius:8px;">
+                          <p style="font-size:12.5px;color:${isPending ? 'var(--pending-text)' : 'var(--text-main)'};font-weight:600;">
                             ${reasonText}
                           </p>
-                          <p style="font-size:10px;color:#71717a;margin-top:2px;">${timeAgo(o.createdAt)}</p>
+                          <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">${timeAgo(o.createdAt)}</p>
                         </div>
                       </td>
-                      <td style="padding:12px 16px;">
+                      <td>
                         ${(o.items || [])
-                          .map((i) => `<div style="font-size:11px;color:#a1a1aa;">${i.name} <span style="color:#71717a;">(${i.size}) × ${i.qty}</span></div>`)
+                          .map((i) => `<div style="font-size:12.5px;color:var(--text-secondary);">${i.name} (${i.size}) × ${i.qty}</div>`)
                           .join('')}
                       </td>
-                      <td style="padding:12px 16px;font-family:'Space Grotesk',sans-serif;font-weight:600;color:#f4f4f5;">
+                      <td style="font-weight:600;color:var(--text-main);">
                         ${fmtCurrency(o.totalAmount)}
                       </td>
-                      <td style="padding:12px 16px;">
+                      <td>
                         ${
                           isPending
-                            ? `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase;background:#451a03;color:#fbbf24;border:1px solid #b45309;">
-                                 ● Action Required
-                               </span>`
-                            : `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase;background:#451a1a;color:#f87171;border:1px solid #991b1b;">
-                                 ✓ Restocked
-                               </span>`
+                            ? `<span class="badge badge-amber">Action Required</span>`
+                            : `<span class="badge badge-red">Restocked</span>`
                         }
                       </td>
-                      <td style="padding:12px 16px;text-align:right;">
+                      <td style="text-align:right;">
                         <div style="display:inline-flex;gap:6px;align-items:center;">
                           ${
                             isPending
                               ? `
-                            <button class="admin-btn approve-cancel-btn" data-id="${o.id}" data-ref="${o.orderNumber}" style="background:#7f1d1d;color:#fef2f2;border-color:#991b1b;padding:4px 8px;font-size:10px;font-weight:700;">
+                            <button class="admin-btn danger approve-cancel-btn" data-id="${o.id}" data-ref="${o.orderNumber}" style="padding:5px 10px;font-size:12px;">
                               Approve Cancel
                             </button>
-                            <button class="admin-btn decline-cancel-btn" data-id="${o.id}" data-notes="${encodeURIComponent(o.adminNotes || '')}" style="padding:4px 8px;font-size:10px;">
+                            <button class="admin-btn decline-cancel-btn" data-id="${o.id}" data-notes="${encodeURIComponent(o.adminNotes || '')}" style="padding:5px 10px;font-size:12px;">
                               Decline
                             </button>
                           `
                               : ''
                           }
-                          <a href="https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(`Hi ${o.customerName}, regarding your BEAR order ${o.orderNumber} cancellation request`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:4px 8px;font-size:10px;color:#34d399;text-decoration:none;" title="Chat on WhatsApp">
+                          <a href="https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(`Hi ${o.customerName}, regarding your BEAR order ${o.orderNumber} cancellation request`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:5px 10px;font-size:12px;color:var(--success-text);" title="Open WhatsApp">
                             WhatsApp
                           </a>
                         </div>

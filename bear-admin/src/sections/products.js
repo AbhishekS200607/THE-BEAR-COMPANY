@@ -19,10 +19,10 @@ export async function renderProducts(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:flex;justify-content:center;">${getIcon('error')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Products</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div class="card" style="padding:40px;text-align:center;">
+        <span style="font-size:32px;color:var(--error-text);margin-bottom:12px;display:flex;justify-content:center;">${getIcon('error')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Couldn’t load this list.</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="prod-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -76,23 +76,23 @@ export async function renderProducts(container) {
 
     container.innerHTML = `
       <!-- Section Header -->
-      <div class="section-header" style="flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+      <div class="section-header">
         <div>
-          <p class="section-title">Products Catalog</p>
-          <p class="section-subtitle">${products.length} catalog items total · ${displayed.length} shown in view</p>
+          <h1 class="section-title">Products</h1>
+          <p class="section-subtitle">${products.length} total · ${displayed.length} shown</p>
         </div>
-        <button class="admin-btn primary" id="add-product-btn" style="display:flex;align-items:center;gap:6px;">
+        <button class="admin-btn primary" id="add-product-btn">
           ${getIcon('plus')}
-          <span>Add Product</span>
+          <span>Add product</span>
         </button>
       </div>
 
       <!-- Controls Bar: Search, Filters & Sort -->
-      <div style="background:#111113;border:1px solid #27272a;border-radius:6px;padding:12px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+      <div class="card" style="padding:12px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
         
         <!-- Live Search Input -->
         <div style="position:relative;flex:1;min-width:240px;max-width:380px;">
-          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#71717a;display:flex;align-items:center;pointer-events:none;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-secondary);display:flex;align-items:center;pointer-events:none;">
             ${getIcon('search')}
           </span>
           <input 
@@ -101,10 +101,10 @@ export async function renderProducts(container) {
             type="text" 
             placeholder="Search products by title, SKU, colour, category..." 
             value="${searchQuery}" 
-            style="padding-left:34px;padding-right:28px;width:100%;height:36px;font-size:12px;" 
+            style="padding-left:34px;padding-right:28px;width:100%;" 
           />
           ${searchQuery ? `
-            <button id="clear-search-btn" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:#a1a1aa;cursor:pointer;padding:2px;display:flex;align-items:center;">
+            <button id="clear-search-btn" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-secondary);cursor:pointer;padding:2px;display:flex;align-items:center;">
               ${getIcon('close')}
             </button>
           ` : ''}
@@ -112,131 +112,116 @@ export async function renderProducts(container) {
 
         <!-- Filter Dropdowns & Sort -->
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          
-          <!-- Mode Filter -->
-          <select id="filter-mode" class="admin-select" style="height:36px;font-size:11px;padding:0 8px;">
-            <option value="all" ${modeFilter === 'all' ? 'selected' : ''}>All Brands (BEAR & SOW)</option>
-            <option value="bear" ${modeFilter === 'bear' ? 'selected' : ''}>BEAR (Men / Unisex)</option>
-            <option value="sow" ${modeFilter === 'sow' ? 'selected' : ''}>SOW (Women)</option>
+          <select id="filter-mode" class="admin-select" style="width:auto;">
+            <option value="all" ${modeFilter === 'all' ? 'selected' : ''}>All Brands</option>
+            <option value="bear" ${modeFilter === 'bear' ? 'selected' : ''}>BEAR</option>
+            <option value="sow" ${modeFilter === 'sow' ? 'selected' : ''}>SOW</option>
           </select>
 
-          <!-- Status Filter -->
-          <select id="filter-status" class="admin-select" style="height:36px;font-size:11px;padding:0 8px;">
+          <select id="filter-status" class="admin-select" style="width:auto;">
             <option value="all" ${statusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
-            <option value="published" ${statusFilter === 'published' ? 'selected' : ''}>Published Only</option>
-            <option value="archived" ${statusFilter === 'archived' ? 'selected' : ''}>Archived / Draft Only</option>
+            <option value="published" ${statusFilter === 'published' ? 'selected' : ''}>Published</option>
+            <option value="archived" ${statusFilter === 'archived' ? 'selected' : ''}>Archived / Draft</option>
           </select>
 
-          <!-- Category Filter -->
-          <select id="filter-category" class="admin-select" style="height:36px;font-size:11px;padding:0 8px;">
+          <select id="filter-category" class="admin-select" style="width:auto;">
             <option value="all" ${categoryFilter === 'all' ? 'selected' : ''}>All Categories</option>
             ${categories.map(c => `
               <option value="${c}" ${categoryFilter.toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${c}</option>
             `).join('')}
           </select>
 
-          <!-- Sort Dropdown -->
-          <select id="sort-products" class="admin-select" style="height:36px;font-size:11px;padding:0 8px;">
-            <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest First</option>
-            <option value="oldest" ${sortBy === 'oldest' ? 'selected' : ''}>Sort: Oldest First</option>
+          <select id="sort-products" class="admin-select" style="width:auto;">
+            <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest</option>
+            <option value="oldest" ${sortBy === 'oldest' ? 'selected' : ''}>Sort: Oldest</option>
             <option value="price_asc" ${sortBy === 'price_asc' ? 'selected' : ''}>Price: Low → High</option>
             <option value="price_desc" ${sortBy === 'price_desc' ? 'selected' : ''}>Price: High → Low</option>
             <option value="name_asc" ${sortBy === 'name_asc' ? 'selected' : ''}>Name: A → Z</option>
             <option value="name_desc" ${sortBy === 'name_desc' ? 'selected' : ''}>Name: Z → A</option>
           </select>
 
-          <!-- Reset Filters Button -->
           ${(searchQuery || modeFilter !== 'all' || statusFilter !== 'all' || categoryFilter !== 'all' || sortBy !== 'newest') ? `
-            <button id="reset-filters-btn" class="admin-btn" style="height:36px;padding:0 10px;font-size:11px;" title="Reset search & filters">
-              Reset
-            </button>
+            <button id="reset-filters-btn" class="admin-btn">Clear filters</button>
           ` : ''}
         </div>
       </div>
 
-      <!-- Batch Actions Bar (when products are selected) -->
+      <!-- Batch Actions Bar -->
       ${selectedIds.size > 0 ? `
-        <div style="background:#18181b;border:1px solid #3b82f6;border-radius:6px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;animation:fadeIn 0.15s ease-in-out;">
+        <div class="card" style="border-color:var(--text-main);padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
           <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#93c5fd;display:flex;align-items:center;gap:6px;">
+            <span style="font-size:13px;font-weight:700;color:var(--text-main);display:flex;align-items:center;gap:6px;">
               ${getIcon('check')}
               <span>${selectedIds.size} product${selectedIds.size > 1 ? 's' : ''} selected</span>
             </span>
-            <button id="batch-clear-btn" class="admin-btn" style="padding:3px 8px;font-size:10px;color:#a1a1aa;">
-              Deselect All
-            </button>
+            <button id="batch-clear-btn" class="admin-btn" style="padding:4px 10px;font-size:12px;">Deselect All</button>
           </div>
 
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <button id="batch-publish-btn" class="admin-btn" style="padding:5px 10px;font-size:11px;display:flex;align-items:center;gap:4px;">
-              ${getIcon('eye')}
-              <span>Publish Selected</span>
+            <button id="batch-publish-btn" class="admin-btn" style="padding:6px 10px;font-size:12px;">
+              ${getIcon('eye')} <span>Publish</span>
             </button>
-            <button id="batch-unpublish-btn" class="admin-btn" style="padding:5px 10px;font-size:11px;display:flex;align-items:center;gap:4px;">
-              ${getIcon('eyeOff')}
-              <span>Unpublish</span>
+            <button id="batch-unpublish-btn" class="admin-btn" style="padding:6px 10px;font-size:12px;">
+              ${getIcon('eyeOff')} <span>Unpublish</span>
             </button>
-            <button id="batch-archive-btn" class="admin-btn" style="padding:5px 10px;font-size:11px;display:flex;align-items:center;gap:4px;">
-              ${getIcon('archive')}
-              <span>Archive</span>
+            <button id="batch-archive-btn" class="admin-btn" style="padding:6px 10px;font-size:12px;">
+              ${getIcon('archive')} <span>Archive</span>
             </button>
-            <button id="batch-delete-btn" class="admin-btn danger" style="padding:5px 10px;font-size:11px;display:flex;align-items:center;gap:4px;background:#7f1d1d;border-color:#991b1b;color:#fecaca;">
-              ${getIcon('trash')}
-              <span>Delete (${selectedIds.size})</span>
+            <button id="batch-delete-btn" class="admin-btn danger" style="padding:6px 10px;font-size:12px;">
+              ${getIcon('trash')} <span>Delete (${selectedIds.size})</span>
             </button>
           </div>
         </div>
       ` : ''}
 
       <!-- Products Data Table -->
-      <div class="card" style="overflow-x:auto;">
+      <div class="card table-scroll">
         <table>
           <thead>
             <tr>
-              <!-- Master Select All Checkbox -->
               <th style="width:38px;padding:10px 8px 10px 14px;">
                 <input 
                   type="checkbox" 
                   id="select-all-checkbox" 
                   ${allVisibleSelected ? 'checked' : ''} 
-                  style="cursor:pointer;accent-color:#3b82f6;width:15px;height:15px;" 
+                  style="cursor:pointer;accent-color:#18181B;width:15px;height:15px;" 
                   title="Select all ${displayed.length} visible products" 
                 />
               </th>
-              <th style="width:50px;">Photo</th>
-              <th class="sortable-header" data-sort="name" style="cursor:pointer;" title="Click to sort by Name">
+              <th style="width:56px;">Photo</th>
+              <th class="sortable-header" data-sort="name" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
                   <span>Product</span>
                   ${sortBy === 'name_asc' ? getIcon('chevronUp') : sortBy === 'name_desc' ? getIcon('chevronDown') : getIcon('arrowUpDown')}
                 </span>
               </th>
-              <th>Mode</th>
+              <th>Brand</th>
               <th>Category</th>
-              <th class="sortable-header" data-sort="price" style="cursor:pointer;" title="Click to sort by Price">
+              <th class="sortable-header" data-sort="price" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
                   <span>Price</span>
                   ${sortBy === 'price_asc' ? getIcon('chevronUp') : sortBy === 'price_desc' ? getIcon('chevronDown') : getIcon('arrowUpDown')}
                 </span>
               </th>
-              <th>SKU Identifier</th>
-              <th class="sortable-header" data-sort="newest" style="cursor:pointer;" title="Click to sort by Date">
+              <th class="sortable-header" data-sort="newest" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
                   <span>Status</span>
                   ${sortBy === 'newest' ? getIcon('chevronDown') : sortBy === 'oldest' ? getIcon('chevronUp') : ''}
                 </span>
               </th>
+              <th>Stock</th>
               <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
           <tbody>
             ${displayed.length === 0 ? `
               <tr>
-                <td colspan="9" style="text-align:center;color:#71717a;padding:40px 16px;">
-                  <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-                    <span style="color:#52525b;">${getIcon('search')}</span>
-                    <p style="font-size:13px;color:#a1a1aa;font-weight:500;">No products match your current search or filter criteria.</p>
+                <td colspan="9" style="text-align:center;color:var(--text-secondary);padding:40px 16px;">
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+                    <span>${getIcon('search')}</span>
+                    <p style="font-size:14px;color:var(--text-main);font-weight:500;">No results match these filters.</p>
                     ${(searchQuery || modeFilter !== 'all' || statusFilter !== 'all' || categoryFilter !== 'all') ? `
-                      <button id="inline-reset-btn" class="admin-btn" style="margin-top:8px;font-size:11px;">Reset Search & Filters</button>
+                      <button id="inline-reset-btn" class="admin-btn">Clear filters</button>
                     ` : ''}
                   </div>
                 </td>
@@ -244,56 +229,65 @@ export async function renderProducts(container) {
             ` : displayed.map(p => {
               const displayImg = p.primaryImage || (p.images && p.images[0]) || null;
               const isSelected = selectedIds.has(p.id);
+              const totalStock = typeof p.totalStock === 'number'
+                ? p.totalStock
+                : (Array.isArray(p.variants) && p.variants.length > 0
+                    ? p.variants.reduce((sum, v) => sum + (Number(v.stock ?? v.quantity_available) || 0), 0)
+                    : (typeof p.stock === 'number' ? p.stock : null));
+              const isPreorder = Boolean(p.isComingSoon || totalStock === 0);
               return `
-              <tr data-product-id="${p.id}" style="${isSelected ? 'background:rgba(59,130,246,0.06);' : ''}">
+              <tr data-product-id="${p.id}" style="${isSelected ? 'background:var(--nav-active-bg);' : ''}">
                 <td style="width:38px;padding:11px 8px 11px 14px;">
                   <input 
                     type="checkbox" 
                     class="product-row-checkbox" 
                     data-id="${p.id}" 
                     ${isSelected ? 'checked' : ''} 
-                    style="cursor:pointer;accent-color:#3b82f6;width:15px;height:15px;" 
+                    style="cursor:pointer;accent-color:#18181B;width:15px;height:15px;" 
                   />
                 </td>
                 <td>
                   ${displayImg ? `
-                    <img src="${displayImg}" alt="${p.name}" style="width:38px;height:48px;object-fit:cover;border-radius:2px;border:1px solid #27272a;background:#09090b;display:block;" onerror="this.onerror=null;this.parentElement.innerHTML='<div style=\\'width:38px;height:48px;border-radius:2px;border:1px dashed #3f3f46;background:#18181b;display:flex;align-items:center;justify-content:center;color:#52525b;\\'>${getIcon('brokenImage')}</div>';" />
+                    <img src="${displayImg}" alt="${p.name}" style="width:40px;height:50px;object-fit:cover;border-radius:6px;border:1px solid var(--border-subtle);background:#F4F4F5;display:block;" onerror="this.onerror=null;this.parentElement.innerHTML='<div style=\\'width:40px;height:50px;border-radius:6px;border:1px dashed var(--border-subtle);background:#FAFAFA;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);\\'>${getIcon('brokenImage')}</div>';" />
                   ` : `
-                    <div style="width:38px;height:48px;border-radius:2px;border:1px dashed #3f3f46;background:#18181b;display:flex;align-items:center;justify-content:center;color:#52525b;">
+                    <div style="width:40px;height:50px;border-radius:6px;border:1px dashed var(--border-subtle);background:#FAFAFA;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);">
                       ${getIcon('image')}
                     </div>
                   `}
                 </td>
                 <td>
-                  <p style="color:#e4e4e7;font-weight:500;">${p.name}</p>
-                  <p style="font-size:11px;color:#52525b;">${(p.colours || []).join(', ')}</p>
+                  <p style="color:var(--text-main);font-weight:600;">${p.name}</p>
+                  <p style="font-size:12px;color:var(--text-secondary);">${(p.colours || []).join(', ') || 'Standard'}</p>
                 </td>
                 <td>${modeBadge(p.mode)}</td>
-                <td style="color:#a1a1aa;font-size:12px;">${p.category || 'General'}</td>
+                <td style="color:var(--text-secondary);">${p.category || 'General'}</td>
                 <td>
-                  <p style="font-family:'Space Grotesk',sans-serif;font-weight:600;">${fmtCurrency(p.price)}</p>
-                  ${p.comparePrice ? `<p style="font-size:11px;color:#52525b;text-decoration:line-through;">${fmtCurrency(p.comparePrice)}</p>` : ''}
+                  <p style="font-weight:600;color:var(--text-main);">${fmtCurrency(p.price)}</p>
+                  ${p.comparePrice ? `<p style="font-size:12px;color:var(--text-secondary);text-decoration:line-through;">${fmtCurrency(p.comparePrice)}</p>` : ''}
                 </td>
-                <td style="font-size:11px;color:#52525b;font-family:'Space Grotesk',sans-serif;">${p.skuBase || p.slug}</td>
                 <td>
                   <span class="badge ${p.isPublished ? 'badge-green' : 'badge-zinc'}">${p.isPublished ? 'Published' : 'Archived / Draft'}</span>
                 </td>
                 <td>
-                  <div style="display:flex;gap:5px;justify-content:flex-end;">
-                    <button class="admin-btn product-edit-btn" data-id="${p.id}" style="padding:4px 8px;font-size:10px;gap:4px;display:flex;align-items:center;" title="Edit product details">
+                  ${isPreorder
+                    ? `<span class="badge badge-amber">Preorder (0)</span>`
+                    : totalStock !== null
+                      ? `<span class="badge badge-green">${totalStock} in stock</span>`
+                      : `<span class="badge badge-zinc">Unavailable</span>`}
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;justify-content:flex-end;">
+                    <button class="admin-btn product-edit-btn" data-id="${p.id}" style="padding:5px 10px;font-size:12px;" title="Edit product">
                       ${getIcon('edit')}
                       <span>Edit</span>
                     </button>
-                    <button class="admin-btn product-toggle-btn ${p.isPublished ? '' : 'primary'}" data-id="${p.id}" data-published="${p.isPublished}" style="padding:4px 8px;font-size:10px;gap:4px;display:flex;align-items:center;" title="${p.isPublished ? 'Unpublish from store' : 'Publish to store'}">
-                      ${p.isPublished ? getIcon('eyeOff') : getIcon('eye')}
+                    <button class="admin-btn product-toggle-btn ${p.isPublished ? '' : 'primary'}" data-id="${p.id}" data-published="${p.isPublished}" style="padding:5px 10px;font-size:12px;">
                       <span>${p.isPublished ? 'Unpublish' : 'Publish'}</span>
                     </button>
-                    <button class="admin-btn product-archive-btn" data-id="${p.id}" data-archived="${!p.isPublished}" style="padding:4px 8px;font-size:10px;gap:4px;display:flex;align-items:center;" title="${p.isPublished ? 'Archive (deactivate product)' : 'Restore to active status'}">
-                      ${p.isPublished ? getIcon('archive') : getIcon('unarchive')}
+                    <button class="admin-btn product-archive-btn" data-id="${p.id}" data-archived="${!p.isPublished}" style="padding:5px 10px;font-size:12px;">
                       <span>${p.isPublished ? 'Archive' : 'Restore'}</span>
                     </button>
-                    <button class="admin-btn product-delete-btn danger" data-id="${p.id}" data-name="${p.name.replace(/"/g, '&quot;')}" style="padding:4px 8px;font-size:10px;gap:4px;display:flex;align-items:center;background:#7f1d1d;border-color:#991b1b;color:#fecaca;" title="Permanently delete product from database">
-                      ${getIcon('trash')}
+                    <button class="admin-btn product-delete-btn danger" data-id="${p.id}" data-name="${p.name.replace(/"/g, '&quot;')}" style="padding:5px 10px;font-size:12px;">
                       <span>Delete</span>
                     </button>
                   </div>
@@ -534,137 +528,188 @@ function openProductDrawer(product, onSave) {
 
   const { overlay, panel, close } = openModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
-      <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">
-        ${isNew ? 'Create New Catalog Product' : `Edit: ${product.name}`}
+      <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);">
+        ${isNew ? 'Add Product' : `Edit: ${product.name}`}
       </p>
-      <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
+      <button id="modal-close" class="admin-btn" style="padding:5px 10px;">✕</button>
     </div>
 
-    <form id="product-form" style="display:flex;flex-direction:column;gap:12px;max-height:calc(85vh - 70px);overflow-y:auto;padding-right:4px;">
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Product Name</label>
-        <input id="p-name" class="admin-input" value="${product?.name || ''}" placeholder="e.g. BEAR 480 GSM Oversized Tee" required />
+    <form id="product-form" style="display:flex;flex-direction:column;gap:14px;max-height:calc(85vh - 70px);overflow-y:auto;padding-right:4px;">
+      <!-- 1. Product details -->
+      <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;">Product details</p>
+        <div>
+          <label for="p-name" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Product Name</label>
+          <input id="p-name" class="admin-input" value="${product?.name || ''}" placeholder="e.g. Warrior Oversized Tee" required />
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="p-mode" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Brand</label>
+            <select id="p-mode" class="admin-select" ${!isNew ? 'disabled' : ''}>
+              <option value="bear" ${product?.mode === 'bear' ? 'selected' : ''}>BEAR</option>
+              <option value="sow" ${product?.mode === 'sow' ? 'selected' : ''}>SOW</option>
+            </select>
+          </div>
+          <div>
+            <label for="p-category" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Category</label>
+            <input id="p-category" class="admin-input" value="${product?.category || ''}" placeholder="e.g. Oversized Tees" required />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="p-price" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Price (₹)</label>
+            <input id="p-price" type="number" class="admin-input" value="${product?.price || ''}" placeholder="1299" required min="1" />
+          </div>
+          <div>
+            <label for="p-compare" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Compare Price (₹)</label>
+            <input id="p-compare" type="number" class="admin-input" value="${product?.comparePrice || ''}" placeholder="Optional" min="1" />
+          </div>
+        </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Brand Mode</label>
-          <select id="p-mode" class="admin-select" ${!isNew ? 'disabled' : ''}>
-            <option value="bear" ${product?.mode === 'bear' ? 'selected' : ''}>BEAR (Men / Unisex)</option>
-            <option value="sow" ${product?.mode === 'sow' ? 'selected' : ''}>SOW (Women)</option>
-          </select>
-        </div>
-        <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Category</label>
-          <input id="p-category" class="admin-input" value="${product?.category || ''}" placeholder="e.g. T-Shirts" required />
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Price (₹)</label>
-          <input id="p-price" type="number" class="admin-input" value="${product?.price || ''}" placeholder="2999" required min="1" />
-        </div>
-        <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Compare Price (₹)</label>
-          <input id="p-compare" type="number" class="admin-input" value="${product?.comparePrice || ''}" placeholder="3999" min="1" />
-        </div>
-      </div>
-
-      <!-- PHOTO MANAGER SECTION -->
-      <div style="background:#141417;border:1px solid #27272a;border-radius:4px;padding:12px;">
+      <!-- 2. Photos -->
+      <div class="card" style="padding:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <label id="photo-count-label" style="font-size:11px;color:#e4e4e7;text-transform:uppercase;font-weight:600;letter-spacing:0.04em;">
-            Product Photos (${currentImages.length})
+          <label id="photo-count-label" style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">
+            Photos (${currentImages.length})
           </label>
-          <span style="font-size:10px;color:#71717a;">Auto-compressed to WebP · Supabase Storage</span>
+          <span style="font-size:11px;color:var(--text-secondary);">Auto-compressed to WebP</span>
         </div>
 
-        <!-- Drag & Drop Zone -->
-        <div id="dropzone" style="border:1.5px dashed #3f3f46;border-radius:4px;padding:16px 12px;text-align:center;background:#18181b;cursor:pointer;transition:all 0.15s ease-in-out;">
-          <span style="display:flex;justify-content:center;color:#60a5fa;margin-bottom:6px;">${getIcon('cloudUpload')}</span>
-          <p style="font-size:12px;color:#e4e4e7;margin-bottom:2px;">
-            Drag & drop images here, or <span style="color:#60a5fa;text-decoration:underline;">browse files</span>
+        <div id="dropzone" style="border:1.5px dashed var(--border-subtle);border-radius:8px;padding:16px 12px;text-align:center;background:#FAFAFA;cursor:pointer;transition:all 0.15s ease-in-out;">
+          <span style="display:flex;justify-content:center;color:var(--text-main);margin-bottom:6px;">${getIcon('cloudUpload')}</span>
+          <p style="font-size:13px;color:var(--text-main);margin-bottom:2px;">
+            Drag &amp; drop images here, or <span style="text-decoration:underline;font-weight:600;">browse files</span>
           </p>
-          <p style="font-size:10px;color:#71717a;">Converts JPEG/PNG → WebP (82% quality) & uploads to Supabase Storage</p>
+          <p style="font-size:11px;color:var(--text-secondary);">Converts JPEG/PNG → WebP &amp; uploads to Supabase Storage</p>
           <input type="file" id="file-input" multiple accept="image/*" style="display:none;" />
         </div>
 
-        <!-- Uploading Progress Indicator -->
-        <div id="upload-status" style="display:none;margin-top:10px;padding:10px 12px;background:#18181b;border:1px solid #3b82f6;border-radius:4px;font-size:12px;color:#93c5fd;align-items:center;gap:8px;"></div>
+        <div id="upload-status" style="display:none;margin-top:10px;padding:10px 12px;background:#DBEAFE;border:1px solid #BFDBFE;border-radius:8px;font-size:12px;color:#1E40AF;align-items:center;gap:8px;"></div>
 
-        <!-- URL Input fallback -->
         <div style="display:flex;gap:6px;margin-top:10px;">
-          <input id="img-url-input" class="admin-input" placeholder="Or paste image URL (e.g. https://...)" style="font-size:11px;flex:1;" />
-          <button type="button" id="btn-add-img-url" class="admin-btn" style="white-space:nowrap;padding:6px 12px;font-size:11px;">+ Add URL</button>
+          <input id="img-url-input" class="admin-input" placeholder="Or paste image URL (https://...)" style="flex:1;" />
+          <button type="button" id="btn-add-img-url" class="admin-btn" style="white-space:nowrap;">+ Add URL</button>
         </div>
 
-        <!-- Gallery Thumbnails Grid -->
         <div id="image-gallery-preview" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(95px, 1fr));gap:8px;margin-top:12px;"></div>
       </div>
 
-      ${isNew ? `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <!-- 3. Colours & sizes -->
+      <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;">Colours &amp; sizes</p>
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Initial Stock per Size</label>
-          <input id="p-stock" type="number" class="admin-input" value="30" placeholder="30" min="0" max="9999" />
-          <p style="font-size:10px;color:#52525b;margin-top:3px;">Applied to each size variant on creation.</p>
+          <label for="p-colours" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Colours (comma-separated)</label>
+          <input id="p-colours" class="admin-input" value="${(product?.colours || []).join(', ')}" placeholder="Beige, Black" />
         </div>
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Low Stock Alert Threshold</label>
-          <input id="p-threshold" type="number" class="admin-input" value="5" placeholder="5" min="0" max="999" />
-          <p style="font-size:10px;color:#52525b;margin-top:3px;">Alert triggers when stock drops to this level.</p>
+          <label for="p-sizes" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Sizes (comma-separated)</label>
+          <input id="p-sizes" class="admin-input" value="${(product?.sizes || ['S', 'M', 'L', 'XL', 'XXL']).join(', ')}" placeholder="S, M, L, XL, XXL" />
         </div>
       </div>
-      ` : `
-      <div style="background:#141417;border:1px solid #27272a;border-radius:4px;padding:10px 12px;">
-        <p style="font-size:11px;color:#71717a;">To update stock levels, go to the <strong style="color:#a1a1aa;">Inventory</strong> section.</p>
-      </div>
-      `}
 
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Colours (comma-separated)</label>
-        <input id="p-colours" class="admin-input" value="${(product?.colours || []).join(', ')}" placeholder="Pitch Black, Charcoal" />
+      <!-- 4. Stock & availability -->
+      <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;">Stock &amp; availability</p>
+        <div>
+          <label for="p-selling-mode" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Selling Mode</label>
+          <select id="p-selling-mode" class="admin-select">
+            <option value="regular" ${(product?.sellingMode || 'regular') === 'regular' ? 'selected' : ''}>Regular Sale</option>
+            <option value="stockout" ${product?.sellingMode === 'stockout' ? 'selected' : ''}>Stockout (Paused)</option>
+            <option value="coming_soon" ${product?.sellingMode === 'coming_soon' ? 'selected' : ''}>Coming Soon</option>
+            <option value="preorder" ${product?.sellingMode === 'preorder' ? 'selected' : ''}>Preorder</option>
+          </select>
+        </div>
+
+        <div id="p-coming-soon-fields" style="display:${product?.sellingMode === 'coming_soon' ? 'block' : 'none'};">
+          <label for="p-launch-date" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Optional Launch Date</label>
+          <input id="p-launch-date" type="date" class="admin-input" value="${product?.comingSoonLaunchDate || ''}" />
+        </div>
+
+        <div id="p-preorder-fields" style="display:${product?.sellingMode === 'preorder' ? 'flex' : 'none'};flex-direction:column;gap:8px;padding:10px;background:#FAFAFA;border:1px solid var(--border-subtle);border-radius:8px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label for="p-preorder-close" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Closing Date (Optional)</label>
+              <input id="p-preorder-close" type="date" class="admin-input" value="${product?.preorderClosingDate || ''}" />
+            </div>
+            <div>
+              <label for="p-preorder-dispatch" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Dispatch Window (Optional)</label>
+              <input id="p-preorder-dispatch" type="text" class="admin-input" value="${product?.preorderDispatchWindow || ''}" placeholder="e.g. Ships in 2–3 weeks" />
+            </div>
+          </div>
+          ${!isNew && Array.isArray(product?.variants) && product.variants.length > 0 ? `
+            <div style="margin-top:4px;">
+              <p style="font-size:11.5px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Variant Preorder Eligibility &amp; Limits</p>
+              <div style="max-height:160px;overflow-y:auto;border:1px solid var(--border-subtle);border-radius:6px;background:var(--bg-surface);">
+                <table style="font-size:12px;">
+                  <thead><tr><th style="padding:6px 8px;">Variant</th><th style="padding:6px 8px;">Enabled</th><th style="padding:6px 8px;">Limit</th><th style="padding:6px 8px;">Booked</th></tr></thead>
+                  <tbody>
+                    ${product.variants.map((v) => `
+                      <tr>
+                        <td style="padding:6px 8px;">${v.colour} / ${v.size}</td>
+                        <td style="padding:6px 8px;"><input type="checkbox" class="p-var-preorder-en" data-vid="${v.variantId}" ${v.preorderEnabled !== false ? 'checked' : ''} /></td>
+                        <td style="padding:6px 8px;"><input type="number" min="0" class="admin-input p-var-preorder-lim" data-vid="${v.variantId}" value="${v.preorderLimit ?? ''}" placeholder="∞" style="width:70px;padding:4px 6px;font-size:12px;" /></td>
+                        <td style="padding:6px 8px;color:var(--text-secondary);">${v.preorderReserved || 0}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        ${isNew ? `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="p-stock" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Initial Stock per Size</label>
+            <input id="p-stock" type="number" class="admin-input" value="0" placeholder="0" min="0" max="9999" />
+            <p style="font-size:11px;color:var(--text-secondary);margin-top:3px;">Defaults to 0 (Preorder until stock is added).</p>
+          </div>
+          <div>
+            <label for="p-threshold" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Low Stock Alert Threshold</label>
+            <input id="p-threshold" type="number" class="admin-input" value="5" placeholder="5" min="0" max="999" />
+          </div>
+        </div>
+        ` : `
+        <p style="font-size:12.5px;color:var(--text-secondary);">To update physical stock levels per SKU, use <strong>Inventory</strong>. Existing SKUs, slugs, colour mappings, and stock are preserved when saving product details.</p>
+        `}
+        <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+          <input type="checkbox" id="p-published" ${product?.isPublished !== false ? 'checked' : ''} />
+          <label for="p-published" style="font-size:13px;color:var(--text-main);cursor:pointer;">Published in storefront catalogue</label>
+        </div>
       </div>
 
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Sizes (comma-separated)</label>
-        <input id="p-sizes" class="admin-input" value="${(product?.sizes || ['S', 'M', 'L', 'XL', 'XXL']).join(', ')}" placeholder="S, M, L, XL, XXL" />
-      </div>
-
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Description</label>
-        <textarea id="p-desc" class="admin-input" rows="3" style="resize:none;" placeholder="Crafted with heavyweight cotton, built for discipline..." required>${product?.description || ''}</textarea>
-      </div>
-
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Fit Details</label>
-        <textarea id="p-fit" class="admin-input" rows="2" style="resize:none;" placeholder="e.g. Boxy drop-shoulder oversized fit. Model is 6'1&quot; wearing size L.">${product?.fit || product?.fit_details || product?.fitDetails || ''}</textarea>
-      </div>
-
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Fabric Details</label>
-        <textarea id="p-fabric" class="admin-input" rows="2" style="resize:none;" placeholder="e.g. 100% Combed Compact Cotton, 260 GSM Heavyweight Interlock Knit.">${product?.fabric || product?.fabric_details || product?.fabricDetails || ''}</textarea>
-      </div>
-
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Care Instructions</label>
-        <textarea id="p-care" class="admin-input" rows="2" style="resize:none;" placeholder="e.g. Machine wash cold inside out. Hang dry or tumble dry low.">${product?.care || product?.care_instructions || product?.careInstructions || ''}</textarea>
-      </div>
-
-      <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Delivery Info</label>
-        <textarea id="p-delivery" class="admin-input" rows="2" style="resize:none;" placeholder="e.g. Free domestic express shipping over ₹1,999. 7-day doorstep exchange.">${product?.delivery || product?.delivery_info || product?.deliveryInfo || ''}</textarea>
-      </div>
-
-      <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
-        <input type="checkbox" id="p-published" ${product?.isPublished !== false ? 'checked' : ''} />
-        <label for="p-published" style="font-size:12px;color:#e4e4e7;cursor:pointer;">Published in Storefront Catalog</label>
+      <!-- Specifications -->
+      <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;">Description &amp; Specifications</p>
+        <div>
+          <label for="p-desc" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Description</label>
+          <textarea id="p-desc" class="admin-input" rows="3" style="resize:none;" placeholder="Short product description..." required>${product?.description || ''}</textarea>
+        </div>
+        <div>
+          <label for="p-fit" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Fit Details</label>
+          <textarea id="p-fit" class="admin-input" rows="2" style="resize:none;" placeholder="Leave blank if unconfirmed">${product?.fit || product?.fit_details || product?.fitDetails || ''}</textarea>
+        </div>
+        <div>
+          <label for="p-fabric" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Fabric Details</label>
+          <textarea id="p-fabric" class="admin-input" rows="2" style="resize:none;" placeholder="Leave blank if unconfirmed">${product?.fabric || product?.fabric_details || product?.fabricDetails || ''}</textarea>
+        </div>
+        <div>
+          <label for="p-care" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Care Instructions</label>
+          <textarea id="p-care" class="admin-input" rows="2" style="resize:none;" placeholder="Leave blank if unconfirmed">${product?.care || product?.care_instructions || product?.careInstructions || ''}</textarea>
+        </div>
+        <div>
+          <label for="p-delivery" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Delivery Info</label>
+          <textarea id="p-delivery" class="admin-input" rows="2" style="resize:none;" placeholder="Leave blank to use default standard courier copy">${product?.delivery || product?.delivery_info || product?.deliveryInfo || ''}</textarea>
+        </div>
       </div>
 
       ${!isNew ? `
       <div style="display:flex;gap:10px;margin-top:12px;align-items:center;">
-        <button type="button" id="drawer-delete-prod-btn" class="admin-btn danger" style="padding:10px 14px;background:#7f1d1d;border-color:#991b1b;color:#fecaca;display:flex;align-items:center;gap:6px;" title="Permanently delete product from database">
+        <button type="button" id="drawer-delete-prod-btn" class="admin-btn danger" style="padding:10px 14px;display:flex;align-items:center;gap:6px;" title="Permanently delete product from database">
           ${getIcon('trash')}
           <span>Delete Product</span>
         </button>
@@ -685,6 +730,14 @@ function openProductDrawer(product, onSave) {
   }
 
   overlay.querySelector('#modal-close').addEventListener('click', close);
+
+  overlay.querySelector('#p-selling-mode')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    const csBox = overlay.querySelector('#p-coming-soon-fields');
+    const preBox = overlay.querySelector('#p-preorder-fields');
+    if (csBox) csBox.style.display = val === 'coming_soon' ? 'block' : 'none';
+    if (preBox) preBox.style.display = val === 'preorder' ? 'flex' : 'none';
+  });
 
   overlay.querySelector('#drawer-delete-prod-btn')?.addEventListener('click', async () => {
     const confirmed = confirm(
@@ -711,28 +764,28 @@ function openProductDrawer(product, onSave) {
       countLabel.textContent = `Product Photos (${currentImages.length})`;
     }
     if (currentImages.length === 0) {
-      galleryEl.innerHTML = `<p style="grid-column:1/-1;text-align:center;color:#52525b;font-size:11px;padding:8px 0;">No photos attached yet.</p>`;
+      galleryEl.innerHTML = `<p style="grid-column:1/-1;text-align:center;color:var(--text-secondary);font-size:11px;padding:8px 0;">No photos attached yet.</p>`;
       return;
     }
     galleryEl.innerHTML = currentImages.map((url, idx) => {
       const isWebp = url.toLowerCase().includes('.webp') || url.includes('product-images');
       return `
-      <div style="position:relative;background:#18181b;border:1px solid ${idx === 0 ? '#3b82f6' : '#27272a'};border-radius:4px;overflow:hidden;group" data-idx="${idx}">
-        <div style="position:relative;padding-top:125%;background:#09090b;">
+      <div style="position:relative;background:var(--bg-surface);border:1px solid ${idx === 0 ? '#3b82f6' : 'var(--border-subtle)'};border-radius:4px;overflow:hidden;group" data-idx="${idx}">
+        <div style="position:relative;padding-top:125%;background:var(--bg-page);">
           <img src="${url}" alt="Preview" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;" onerror="this.src='';this.alt='Broken URL';" />
           ${idx === 0 ? `
             <span style="position:absolute;top:4px;left:4px;background:#2563eb;color:#fff;font-size:9px;font-family:'Space Grotesk',sans-serif;font-weight:700;padding:1px 5px;border-radius:2px;letter-spacing:0.04em;">PRIMARY</span>
           ` : `
-            <button type="button" class="btn-make-primary" data-idx="${idx}" style="position:absolute;top:4px;left:4px;background:rgba(0,0,0,0.7);color:#e4e4e7;border:1px solid #3f3f46;font-size:9px;padding:1px 4px;border-radius:2px;cursor:pointer;" title="Make Primary Cover">★ Cover</button>
+            <button type="button" class="btn-make-primary" data-idx="${idx}" style="position:absolute;top:4px;left:4px;background:rgba(0,0,0,0.7);color:var(--text-main);border:1px solid var(--border-subtle);font-size:9px;padding:1px 4px;border-radius:2px;cursor:pointer;" title="Make Primary Cover">★ Cover</button>
           `}
           ${isWebp ? `
             <span style="position:absolute;bottom:4px;left:4px;background:rgba(16,185,129,0.9);color:#022c22;font-size:8px;font-family:'Space Grotesk',sans-serif;font-weight:700;padding:1px 4px;border-radius:2px;letter-spacing:0.05em;" title="Hosted as WebP on Supabase">WEBP</span>
           ` : ''}
           <button type="button" class="btn-del-photo" data-idx="${idx}" style="position:absolute;top:4px;right:4px;background:rgba(239,68,68,0.85);color:#fff;border:none;width:18px;height:18px;border-radius:50%;cursor:pointer;font-size:10px;line-height:1;display:flex;align-items:center;justify-content:center;" title="Remove Photo">✕</button>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:3px 4px;background:#18181b;border-top:1px solid #27272a;">
+        <div style="display:flex;justify-content:space-between;padding:3px 4px;background:var(--bg-surface);border-top:1px solid var(--border-subtle);">
           <button type="button" class="btn-move-left" data-idx="${idx}" ${idx === 0 ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : 'style="cursor:pointer;"'} title="Move left">←</button>
-          <span style="font-size:10px;color:#71717a;font-family:'Space Grotesk',sans-serif;">#${idx + 1}</span>
+          <span style="font-size:10px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;">#${idx + 1}</span>
           <button type="button" class="btn-move-right" data-idx="${idx}" ${idx === currentImages.length - 1 ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : 'style="cursor:pointer;"'} title="Move right">→</button>
         </div>
       </div>
@@ -808,8 +861,8 @@ function openProductDrawer(product, onSave) {
     dropzone.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dropzone.style.borderColor = '#3f3f46';
-      dropzone.style.background = '#18181b';
+      dropzone.style.borderColor = 'var(--border-subtle)';
+      dropzone.style.background = 'var(--bg-surface)';
     });
   });
 
@@ -843,7 +896,7 @@ function openProductDrawer(product, onSave) {
 
         if (statusEl) {
           statusEl.innerHTML = `
-            <span class="spin" style="color:#34d399;display:inline-flex;">${getIcon('cloudUpload')}</span>
+            <span class="spin" style="color:var(--success-text);display:inline-flex;">${getIcon('cloudUpload')}</span>
             <span>[${i + 1}/${fileList.length}] Uploading WebP (${formatBytes(compressed.compressedSize)}, -${compressed.savingsPercent}%) to Supabase...</span>
           `;
         }
@@ -904,7 +957,26 @@ function openProductDrawer(product, onSave) {
     e.preventDefault();
     const saveBtn = overlay.querySelector('#p-save');
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving to Database...';
+    saveBtn.textContent = 'Saving…';
+
+    const variantSettings = Array.from(overlay.querySelectorAll('.p-var-preorder-en')).map((chk) => {
+      const vid = chk.dataset.vid;
+      const limInput = overlay.querySelector(`.p-var-preorder-lim[data-vid="${vid}"]`);
+      const rawLim = limInput?.value?.trim();
+      return {
+        variantId: vid,
+        preorderEnabled: chk.checked,
+        preorderLimit: rawLim === '' || rawLim === undefined ? null : parseInt(rawLim, 10),
+      };
+    });
+
+    const selectedSellingMode = overlay.querySelector('#p-selling-mode')?.value || 'regular';
+    if (selectedSellingMode === 'preorder' && variantSettings.length > 0 && !variantSettings.some((v) => v.preorderEnabled)) {
+      showToast('Select at least one variant to enable for Preorder.', 'error');
+      saveBtn.disabled = false;
+      saveBtn.textContent = isNew ? 'Create Product' : 'Save Changes';
+      return;
+    }
 
     const payload = {
       name: overlay.querySelector('#p-name').value.trim(),
@@ -914,8 +986,13 @@ function openProductDrawer(product, onSave) {
       comparePrice: Number(overlay.querySelector('#p-compare').value) || null,
       colours: overlay.querySelector('#p-colours').value.split(',').map(s => s.trim()).filter(Boolean),
       sizes: overlay.querySelector('#p-sizes').value.split(',').map(s => s.trim()).filter(Boolean),
-      initialStock: parseInt(overlay.querySelector('#p-stock')?.value || '30', 10),
-      lowStockThreshold: parseInt(overlay.querySelector('#p-threshold')?.value || '5', 10),
+      initialStock: parseInt(overlay.querySelector('#p-stock')?.value ?? '0', 10),
+      lowStockThreshold: parseInt(overlay.querySelector('#p-threshold')?.value ?? '5', 10),
+      sellingMode: selectedSellingMode,
+      comingSoonLaunchDate: overlay.querySelector('#p-launch-date')?.value || null,
+      preorderClosingDate: overlay.querySelector('#p-preorder-close')?.value || null,
+      preorderDispatchWindow: overlay.querySelector('#p-preorder-dispatch')?.value?.trim() || null,
+      ...(variantSettings.length > 0 ? { variantSettings } : {}),
       description: overlay.querySelector('#p-desc').value.trim(),
       fit: overlay.querySelector('#p-fit').value.trim() || null,
       fabric: overlay.querySelector('#p-fabric').value.trim() || null,
@@ -928,15 +1005,15 @@ function openProductDrawer(product, onSave) {
     try {
       if (isNew) {
         await createProduct(payload);
-        showToast(`Product "${payload.name}" created with ${currentImages.length} photo(s).`);
+        showToast('Changes saved.');
       } else {
         await updateProduct(product.id, payload);
-        showToast(`Product "${payload.name}" updated.`);
+        showToast('Changes saved.');
       }
       close();
       onSave();
     } catch (err) {
-      showToast(err.message, 'error');
+      showToast('Couldn’t save changes. Try again.', 'error');
       saveBtn.disabled = false;
       saveBtn.textContent = isNew ? 'Create Product & Save Photos' : 'Save Changes';
     }

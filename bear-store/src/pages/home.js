@@ -326,7 +326,8 @@ export async function render(container) {
         getAllActiveProducts(),
       ]);
 
-      const inStockProducts = activeProducts.filter((p) => !p.isComingSoon);
+      const inStockProducts = activeProducts.filter((p) => !p.isComingSoon && !p.isPreorder && !p.isStockout);
+      const preorderProducts = activeProducts.filter((p) => p.isPreorder);
       const comingSoonProducts = activeProducts.filter((p) => p.isComingSoon);
 
       // Hydrate far-right Hero Product Preview Card from actual live listing
@@ -362,7 +363,13 @@ export async function render(container) {
           }
           if (previewTitle) previewTitle.textContent = targetPreview.name;
           if (previewStatus) {
-            previewStatus.textContent = targetPreview.isComingSoon ? 'Preorder' : 'Available Now';
+            previewStatus.textContent = targetPreview.isComingSoon
+              ? 'Coming Soon'
+              : targetPreview.isPreorder
+              ? 'Preorder'
+              : targetPreview.isStockout
+              ? 'Out of stock'
+              : 'Available Now';
           }
         }
       }
@@ -418,12 +425,15 @@ export async function render(container) {
         const boxes = candidateBoxes.map((cat) => {
           const items = cat.items.length > 0 ? cat.items : activeProducts;
           const uniqueUrl = pickUniqueImage(items);
-          const allPreview = items.length === 0 || items.every((p) => p.isComingSoon);
+          const allComingSoon = items.length > 0 && items.every((p) => p.isComingSoon);
+          const allPreorder = items.length > 0 && items.every((p) => p.isPreorder);
+          const allStockout = items.length > 0 && items.every((p) => p.isStockout);
+          const statusTag = allComingSoon ? 'Coming Soon' : allPreorder ? 'Preorder' : allStockout ? 'Out of stock' : '';
           const countLabel =
             cat.items.length > 0
-              ? `${cat.items.length} ${cat.items.length === 1 ? 'Design' : 'Designs'}${allPreview ? ' · Preorder' : ''}`
-              : 'Preorder';
-          return { ...cat, uniqueUrl, allPreview, countLabel };
+              ? `${cat.items.length} ${cat.items.length === 1 ? 'Design' : 'Designs'}${statusTag ? ` · ${statusTag}` : ''}`
+              : 'Coming Soon';
+          return { ...cat, uniqueUrl, statusTag, countLabel };
         });
 
         categoryGrid.innerHTML = boxes
@@ -437,7 +447,7 @@ export async function render(container) {
               <a href="#collection?category=${encodeURIComponent(cat.filter)}" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80 no-underline">
                 <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
                   ${img.src ? `<img src="${img.src}" ${img.srcset ? `srcset="${img.srcset}" sizes="${img.sizes}"` : ''} alt="${cat.title}" width="320" height="320" loading="lazy" decoding="async" onerror="if(this.src!=='${img.fallbackSrc}'){this.removeAttribute('srcset');this.src='${img.fallbackSrc}';}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />` : ''}
-                  ${cat.allPreview ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full ${isSow ? 'bg-[#332923]/90 text-[#FAF7F5]' : 'bg-zinc-950/90 text-white'} font-headline text-[8.5px] uppercase font-bold tracking-wider">Preorder</span>` : ''}
+                  ${cat.statusTag ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full ${isSow ? 'bg-[#332923]/90 text-[#FAF7F5]' : 'bg-zinc-950/90 text-white'} font-headline text-[8.5px] uppercase font-bold tracking-wider">${cat.statusTag}</span>` : ''}
                 </div>
                 <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
                   <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${cat.title}</h3>
@@ -451,7 +461,7 @@ export async function render(container) {
 
       if (newArrivalsGrid) {
         newArrivalsGrid.innerHTML = '';
-        const regularNew = (newArrivalProducts || []).filter((p) => !p.isComingSoon);
+        const regularNew = (newArrivalProducts || []).filter((p) => !p.isComingSoon && !p.isStockout);
         if (regularNew.length > 0) {
           regularNew.slice(0, 4).forEach((p) => {
             newArrivalsGrid.appendChild(createProductCard(p));
@@ -472,10 +482,47 @@ export async function render(container) {
         }
       }
 
+      let lastInsertedAnchor = coreDropsSection;
+
+      // Separate Preorder section
+      let preorderSection = page.querySelector('#home-preorder-section');
+      if (preorderProducts.length > 0) {
+        if (!preorderSection && lastInsertedAnchor) {
+          preorderSection = document.createElement('section');
+          preorderSection.id = 'home-preorder-section';
+          preorderSection.className = 'w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mb-8 md:mb-space-2xl';
+          preorderSection.innerHTML = `
+            <div class="flex items-end justify-between mb-3 md:mb-space-lg">
+              <div>
+                <div class="flex items-center gap-1.5 text-zinc-400 mb-0.5">
+                  <span class="text-[10px] md:text-xs uppercase tracking-wider font-bold font-headline">MADE TO ORDER</span>
+                  <span>•</span>
+                  <span class="text-[10px] md:text-xs text-zinc-600 uppercase font-bold font-headline">PREORDER</span>
+                </div>
+                <h2 class="font-headline text-lg md:text-2xl text-zinc-950 uppercase font-bold tracking-tight">
+                  ${isSow ? 'SOW Preorder' : 'BEAR Preorder'}
+                </h2>
+              </div>
+              <a href="#collection" class="text-xs font-bold text-zinc-700 hover:text-black uppercase font-headline inline-flex items-center gap-1">
+                View All <span>${Icons.chevronRight}</span>
+              </a>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4" id="home-preorder-grid"></div>
+          `;
+          lastInsertedAnchor.insertAdjacentElement('afterend', preorderSection);
+        }
+        if (preorderSection) lastInsertedAnchor = preorderSection;
+        const poGrid = preorderSection?.querySelector('#home-preorder-grid');
+        if (poGrid) {
+          poGrid.innerHTML = '';
+          preorderProducts.slice(0, 8).forEach((p) => poGrid.appendChild(createProductCard(p)));
+        }
+      }
+
       // Separate Coming Soon Design Previews section
       let comingSoonSection = page.querySelector('#home-coming-soon-section');
       if (comingSoonProducts.length > 0) {
-        if (!comingSoonSection && coreDropsSection) {
+        if (!comingSoonSection && lastInsertedAnchor) {
           comingSoonSection = document.createElement('section');
           comingSoonSection.id = 'home-coming-soon-section';
           comingSoonSection.className = 'w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mb-8 md:mb-space-2xl';
@@ -485,10 +532,10 @@ export async function render(container) {
                 <div class="flex items-center gap-1.5 text-zinc-400 mb-0.5">
                   <span class="text-[10px] md:text-xs uppercase tracking-wider font-bold font-headline">DESIGN PREVIEW</span>
                   <span>•</span>
-                  <span class="text-[10px] md:text-xs text-zinc-600 uppercase font-bold font-headline">PREORDER</span>
+                  <span class="text-[10px] md:text-xs text-zinc-600 uppercase font-bold font-headline">COMING SOON</span>
                 </div>
                 <h2 class="font-headline text-lg md:text-2xl text-zinc-950 uppercase font-bold tracking-tight">
-                  ${isSow ? 'SOW Preorder' : 'BEAR Preorder'}
+                  ${isSow ? 'SOW Coming Soon' : 'BEAR Coming Soon'}
                 </h2>
               </div>
               <a href="#collection" class="text-xs font-bold text-zinc-700 hover:text-black uppercase font-headline inline-flex items-center gap-1">
@@ -497,7 +544,7 @@ export async function render(container) {
             </div>
             <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4" id="home-coming-soon-grid"></div>
           `;
-          coreDropsSection.insertAdjacentElement('afterend', comingSoonSection);
+          lastInsertedAnchor.insertAdjacentElement('afterend', comingSoonSection);
         }
         const csGrid = comingSoonSection?.querySelector('#home-coming-soon-grid');
         if (csGrid) {

@@ -2,18 +2,22 @@ import { getOrders, updateOrderStatus, bulkUpdateOrderStatus } from '../services
 import { fmtCurrency, fmtDate, statusBadge, timeAgo, spinner, openModal, showToast } from '../helpers.js';
 import { getIcon } from '../utils/icons.js';
 
-const STATUSES = ['all', 'pending_whatsapp', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+const STATUSES = ['all', 'pending_whatsapp', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'preorders'];
 
 export async function renderOrders(container, initialStatus = 'all') {
+  if (window.__adminNavState?.section === 'orders' && window.__adminNavState.filter) {
+    initialStatus = window.__adminNavState.filter;
+    window.__adminNavState = null;
+  }
   container.innerHTML = spinner();
   const { orders = [], _error } = await getOrders('all');
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:flex;justify-content:center;">${getIcon('orders')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Orders</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div class="card" style="padding:40px;text-align:center;">
+        <span style="font-size:32px;color:var(--error-text);margin-bottom:12px;display:flex;justify-content:center;">${getIcon('orders')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Couldn’t load this list.</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="order-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -27,10 +31,18 @@ export async function renderOrders(container, initialStatus = 'all') {
   let sortBy = 'newest';
   const selectedIds = new Set();
 
+  function isPreorderOrder(o) {
+    return Boolean(o.isPreorder || (o.orderNumber || '').includes('-PRE-') || (o.items || []).some((i) => i.isPreorder));
+  }
+
   function getFilteredAndSorted() {
     return orders
       .filter(o => {
-        if (currentStatus !== 'all' && o.status !== currentStatus) return false;
+        if (currentStatus === 'preorders') {
+          if (!isPreorderOrder(o)) return false;
+        } else if (currentStatus !== 'all' && o.status !== currentStatus) {
+          return false;
+        }
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
           const matchNum = (o.orderNumber || '').toLowerCase().includes(q);
@@ -86,24 +98,26 @@ export async function renderOrders(container, initialStatus = 'all') {
     // Status counts for pills
     const counts = {};
     STATUSES.forEach(s => {
-      counts[s] = s === 'all' ? orders.length : orders.filter(o => o.status === s).length;
+      if (s === 'all') counts[s] = orders.length;
+      else if (s === 'preorders') counts[s] = orders.filter(isPreorderOrder).length;
+      else counts[s] = orders.filter(o => o.status === s).length;
     });
 
     container.innerHTML = `
       <!-- Header -->
-      <div class="section-header" style="flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+      <div class="section-header">
         <div>
-          <p class="section-title">Orders Management</p>
-          <p class="section-subtitle">${orders.length} total orders · ${displayed.length} shown in view</p>
+          <h1 class="section-title">All Orders</h1>
+          <p class="section-subtitle">${orders.length} total orders · ${displayed.length} shown</p>
         </div>
       </div>
 
       <!-- Controls Bar: Search, Sort & Reset -->
-      <div style="background:#111113;border:1px solid #27272a;border-radius:6px;padding:12px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+      <div class="card" style="padding:12px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
         
         <!-- Live Search Input -->
         <div style="position:relative;flex:1;min-width:240px;max-width:380px;">
-          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#71717a;display:flex;align-items:center;pointer-events:none;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-secondary);display:flex;align-items:center;pointer-events:none;">
             ${getIcon('search')}
           </span>
           <input 
@@ -112,10 +126,10 @@ export async function renderOrders(container, initialStatus = 'all') {
             type="text" 
             placeholder="Search by order #, customer name, phone, city..." 
             value="${searchQuery}" 
-            style="padding-left:34px;padding-right:28px;width:100%;height:36px;font-size:12px;" 
+            style="padding-left:34px;padding-right:28px;width:100%;" 
           />
           ${searchQuery ? `
-            <button id="clear-order-search-btn" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:#a1a1aa;cursor:pointer;padding:2px;display:flex;align-items:center;">
+            <button id="clear-order-search-btn" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-secondary);cursor:pointer;padding:2px;display:flex;align-items:center;">
               ${getIcon('close')}
             </button>
           ` : ''}
@@ -123,7 +137,7 @@ export async function renderOrders(container, initialStatus = 'all') {
 
         <!-- Sort Dropdown -->
         <div style="display:flex;gap:8px;align-items:center;">
-          <select id="sort-orders" class="admin-select" style="height:36px;font-size:11px;padding:0 8px;">
+          <select id="sort-orders" class="admin-select" style="width:auto;">
             <option value="newest" ${sortBy === 'newest' ? 'selected' : ''}>Sort: Newest First</option>
             <option value="oldest" ${sortBy === 'oldest' ? 'selected' : ''}>Sort: Oldest First</option>
             <option value="amount_desc" ${sortBy === 'amount_desc' ? 'selected' : ''}>Amount: High → Low</option>
@@ -133,8 +147,8 @@ export async function renderOrders(container, initialStatus = 'all') {
           </select>
 
           ${(searchQuery || sortBy !== 'newest' || currentStatus !== 'all') ? `
-            <button id="reset-order-filters-btn" class="admin-btn" style="height:36px;padding:0 10px;font-size:11px;" title="Reset filters">
-              Reset
+            <button id="reset-order-filters-btn" class="admin-btn" title="Clear filters">
+              Clear filters
             </button>
           ` : ''}
         </div>
@@ -145,10 +159,11 @@ export async function renderOrders(container, initialStatus = 'all') {
         ${STATUSES.map(s => {
           const isActive = s === currentStatus;
           const count = counts[s] || 0;
+          const labelText = s === 'pending_whatsapp' ? 'Awaiting confirmation' : s.replace(/_/g, ' ');
           return `
-            <button type="button" data-status="${s}" class="admin-btn order-filter-btn ${isActive ? 'primary' : ''}" style="padding:5px 12px;font-size:10px;display:flex;align-items:center;gap:6px;">
-              <span>${s.replace(/_/g, ' ')}</span>
-              <span style="background:${isActive ? 'rgba(255,255,255,0.2)' : '#27272a'};color:${isActive ? '#fff' : '#a1a1aa'};padding:1px 5px;border-radius:10px;font-size:9px;font-family:'Space Grotesk',sans-serif;">${count}</span>
+            <button type="button" data-status="${s}" class="admin-btn order-filter-btn ${isActive ? 'primary' : ''}" style="padding:6px 12px;font-size:12px;text-transform:capitalize;">
+              <span>${labelText}</span>
+              <span style="background:${isActive ? 'rgba(255,255,255,0.2)' : '#F4F4F5'};color:${isActive ? '#fff' : 'var(--text-secondary)'};padding:1px 6px;border-radius:9999px;font-size:11px;">${count}</span>
             </button>
           `;
         }).join('')}
@@ -156,21 +171,20 @@ export async function renderOrders(container, initialStatus = 'all') {
 
       <!-- Sticky Batch Action Bar (when orders are selected) -->
       ${selectedIds.size > 0 ? `
-        <div style="background:#18181b;border:1px solid #3b82f6;border-radius:6px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;animation:fadeIn 0.15s ease-in-out;">
+        <div class="card" style="border-color:var(--text-main);padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
           <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#93c5fd;display:flex;align-items:center;gap:6px;">
+            <span style="font-size:13px;font-weight:700;color:var(--text-main);display:flex;align-items:center;gap:6px;">
               ${getIcon('check')}
               <span>${selectedIds.size} order${selectedIds.size > 1 ? 's' : ''} selected</span>
             </span>
-            <button id="batch-clear-orders-btn" class="admin-btn" style="padding:3px 8px;font-size:10px;color:#a1a1aa;">
+            <button id="batch-clear-orders-btn" class="admin-btn" style="padding:4px 10px;font-size:12px;">
               Deselect All
             </button>
           </div>
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <!-- Bulk Status Selector -->
-            <div style="display:flex;align-items:center;gap:4px;">
-              <select id="bulk-status-select" class="admin-select" style="height:32px;font-size:10px;padding:0 6px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <select id="bulk-status-select" class="admin-select" style="width:auto;">
                 <option value="">— Move Selected To —</option>
                 <option value="confirmed">Confirmed</option>
                 <option value="processing">Processing</option>
@@ -178,13 +192,12 @@ export async function renderOrders(container, initialStatus = 'all') {
                 <option value="delivered">Delivered</option>
                 <option value="cancelled">Cancelled</option>
               </select>
-              <button id="apply-bulk-status-btn" class="admin-btn primary" style="padding:4px 10px;font-size:10px;">
+              <button id="apply-bulk-status-btn" class="admin-btn primary" style="padding:7px 12px;font-size:12px;">
                 Apply
               </button>
             </div>
 
-            <!-- Export CSV -->
-            <button id="export-selected-csv-btn" class="admin-btn" style="padding:5px 10px;font-size:10px;display:flex;align-items:center;gap:4px;" title="Export selected orders to CSV">
+            <button id="export-selected-csv-btn" class="admin-btn" style="padding:7px 12px;font-size:12px;" title="Export selected orders to CSV">
               ${getIcon('download')}
               <span>Export CSV</span>
             </button>
@@ -193,42 +206,42 @@ export async function renderOrders(container, initialStatus = 'all') {
       ` : ''}
 
       <!-- Orders Data Table -->
-      <div class="card" style="overflow-x:auto;">
+      <div class="card table-scroll">
         <table>
           <thead>
             <tr>
-              <!-- Master Select All Checkbox -->
               <th style="width:38px;padding:10px 8px 10px 14px;">
                 <input 
                   type="checkbox" 
                   id="select-all-orders-checkbox" 
                   ${allVisibleSelected ? 'checked' : ''} 
-                  style="cursor:pointer;accent-color:#3b82f6;width:15px;height:15px;" 
+                  style="cursor:pointer;accent-color:#18181B;width:15px;height:15px;" 
                   title="Select all ${displayed.length} visible orders" 
                 />
               </th>
-              <th class="order-sortable-header" data-sort="order_num" style="cursor:pointer;" title="Sort by Order #">
+              <th class="order-sortable-header" data-sort="order_num" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Order #</span>
+                  <span>Order reference</span>
                   ${sortBy === 'order_num' ? getIcon('chevronDown') : getIcon('arrowUpDown')}
                 </span>
               </th>
-              <th class="order-sortable-header" data-sort="customer_asc" style="cursor:pointer;" title="Sort by Customer Name">
+              <th class="order-sortable-header" data-sort="customer_asc" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
                   <span>Customer</span>
                   ${sortBy === 'customer_asc' ? getIcon('chevronUp') : getIcon('arrowUpDown')}
                 </span>
               </th>
+              <th>Order type</th>
               <th>Status</th>
-              <th class="order-sortable-header" data-sort="amount" style="cursor:pointer;" title="Sort by Total Amount">
+              <th class="order-sortable-header" data-sort="amount" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Total Amount</span>
+                  <span>Total</span>
                   ${sortBy === 'amount_desc' ? getIcon('chevronDown') : sortBy === 'amount_asc' ? getIcon('chevronUp') : getIcon('arrowUpDown')}
                 </span>
               </th>
-              <th class="order-sortable-header" data-sort="newest" style="cursor:pointer;" title="Sort by Date Placed">
+              <th class="order-sortable-header" data-sort="newest" style="cursor:pointer;">
                 <span style="display:inline-flex;align-items:center;gap:4px;">
-                  <span>Placed</span>
+                  <span>Date</span>
                   ${sortBy === 'newest' ? getIcon('chevronDown') : sortBy === 'oldest' ? getIcon('chevronUp') : ''}
                 </span>
               </th>
@@ -238,47 +251,54 @@ export async function renderOrders(container, initialStatus = 'all') {
           <tbody>
             ${displayed.length === 0 ? `
               <tr>
-                <td colspan="7" style="text-align:center;color:#71717a;padding:40px 16px;">
-                  <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-                    <span style="color:#52525b;">${getIcon('orders')}</span>
-                    <p style="font-size:13px;color:#a1a1aa;font-weight:500;">No orders found matching your criteria.</p>
+                <td colspan="8" style="text-align:center;color:var(--text-secondary);padding:40px 16px;">
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+                    <span>${getIcon('orders')}</span>
+                    <p style="font-size:14px;color:var(--text-main);font-weight:500;">No results match these filters.</p>
+                    ${(searchQuery || sortBy !== 'newest' || currentStatus !== 'all') ? `
+                      <button type="button" id="empty-clear-order-filters-btn" class="admin-btn">Clear filters</button>
+                    ` : ''}
                   </div>
                 </td>
               </tr>
             ` : displayed.map(o => {
               const isSelected = selectedIds.has(o.id);
+              const preorder = isPreorderOrder(o);
               return `
-              <tr style="${isSelected ? 'background:rgba(59,130,246,0.06);' : ''}">
+              <tr style="${isSelected ? 'background:var(--nav-active-bg);' : ''}">
                 <td style="width:38px;padding:11px 8px 11px 14px;">
                   <input 
                     type="checkbox" 
                     class="order-row-checkbox" 
                     data-id="${o.id}" 
                     ${isSelected ? 'checked' : ''} 
-                    style="cursor:pointer;accent-color:#3b82f6;width:15px;height:15px;" 
+                    style="cursor:pointer;accent-color:#18181B;width:15px;height:15px;" 
                   />
                 </td>
-                <td style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:#a1a1aa;font-weight:600;">
+                <td style="font-family:monospace;font-weight:600;color:var(--text-main);">
                   ${o.orderNumber}
                 </td>
                 <td>
-                  <p style="color:#e4e4e7;font-weight:500;">${o.customerName}</p>
-                  <p style="font-size:11px;color:#71717a;">${o.customerPhone}</p>
+                  <p style="color:var(--text-main);font-weight:600;">${o.customerName}</p>
+                  <p style="font-size:12px;color:var(--text-secondary);">${o.customerPhone}</p>
+                </td>
+                <td>
+                  <span class="badge ${preorder ? 'badge-amber' : 'badge-zinc'}">${preorder ? 'Preorder' : 'Regular'}</span>
                 </td>
                 <td>
                   ${statusBadge(o.status)}
                   ${o.adminNotes && o.adminNotes.includes('[CANCELLATION REQUESTED]')
-                    ? `<div style="display:inline-block;padding:2px 6px;border-radius:3px;font-size:9px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;background:#451a1a;color:#f87171;border:1px solid #7f1d1d;margin-top:4px;">Cancellation Requested</div>`
+                    ? `<div class="badge badge-red" style="margin-top:4px;">Cancellation Requested</div>`
                     : ''}
                 </td>
-                <td style="font-family:'Space Grotesk',sans-serif;font-weight:600;color:#f4f4f5;">
+                <td style="font-weight:600;color:var(--text-main);">
                   ${fmtCurrency(o.totalAmount)}
                 </td>
-                <td style="color:#71717a;font-size:12px;">${timeAgo(o.createdAt)}</td>
+                <td style="color:var(--text-secondary);font-size:13px;">${fmtDate(o.createdAt)}</td>
                 <td>
                   <div style="display:flex;gap:6px;">
-                    <button class="admin-btn order-view-btn" data-id="${o.id}" style="padding:4px 10px;font-size:10px;">View & Update</button>
-                    <a href="https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(`Hi ${o.customerName}, regarding your BEAR order ${o.orderNumber}`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:4px 8px;font-size:10px;color:#34d399;text-decoration:none;" title="Chat on WhatsApp">WA</a>
+                    <button class="admin-btn order-view-btn" data-id="${o.id}" style="padding:5px 10px;font-size:12px;">View &amp; Update</button>
+                    <a href="https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(`Hi ${o.customerName}, regarding your BEAR order ${o.orderNumber}`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:5px 10px;font-size:12px;color:var(--success-text);" title="Open WhatsApp (does not change order status)">WhatsApp</a>
                   </div>
                 </td>
               </tr>
@@ -317,6 +337,12 @@ export async function renderOrders(container, initialStatus = 'all') {
 
     // Reset Button
     container.querySelector('#reset-order-filters-btn')?.addEventListener('click', () => {
+      searchQuery = '';
+      currentStatus = 'all';
+      sortBy = 'newest';
+      renderView();
+    });
+    container.querySelector('#empty-clear-order-filters-btn')?.addEventListener('click', () => {
       searchQuery = '';
       currentStatus = 'all';
       sortBy = 'newest';
@@ -414,63 +440,72 @@ export async function renderOrders(container, initialStatus = 'all') {
 
 function openOrderModal(order, onUpdate) {
   const { overlay, close } = openModal(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
       <div>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">Order ${order.orderNumber}</p>
-        <p style="font-size:11px;color:#71717a;margin-top:2px;">Placed ${fmtDate(order.createdAt)}</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);">Order ${order.orderNumber}</p>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+          ${statusBadge(order.status)}
+          <span style="font-size:12px;color:var(--text-secondary);">Placed ${fmtDate(order.createdAt)}</span>
+        </div>
       </div>
-      <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
+      <button id="modal-close" class="admin-btn" style="padding:5px 10px;">✕</button>
     </div>
 
-    <!-- Customer Information -->
     ${order.adminNotes && order.adminNotes.includes('[CANCELLATION REQUESTED]') ? `
-      <div style="background:#2a1215;border:1px solid #ef4444;padding:12px 14px;margin-bottom:14px;border-radius:4px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-          <p style="color:#f87171;font-weight:700;font-size:11px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.05em;text-transform:uppercase;">
-            ⚠️ Customer Requested Cancellation via WhatsApp
-          </p>
-          <a href="https://wa.me/91${order.customerPhone}?text=${encodeURIComponent(`Hi ${order.customerName}, regarding your cancellation request for BEAR order ${order.orderNumber}`)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#34d399;font-weight:600;text-decoration:none;">
-            Chat on WhatsApp ↗
-          </a>
-        </div>
-        <p style="color:#fca5a5;font-size:12px;line-height:1.4;">${order.adminNotes.split('\n')[0]}</p>
+      <div style="background:var(--error-bg);border:1px solid #FECACA;padding:12px 14px;margin-bottom:14px;border-radius:8px;">
+        <p style="color:var(--error-text);font-weight:700;font-size:12px;margin-bottom:4px;">Customer Requested Cancellation via WhatsApp</p>
+        <p style="color:var(--error-text);font-size:13px;line-height:1.4;">${order.adminNotes.split('\n')[0]}</p>
       </div>
     ` : ''}
-    <div style="background:#111113;border:1px solid #27272a;padding:14px;margin-bottom:14px;">
-      <p style="font-size:10px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.08em;text-transform:uppercase;color:#52525b;margin-bottom:6px;">Delivery Details</p>
-      <p style="color:#e4e4e7;font-size:13px;font-weight:600;">${order.customerName}</p>
-      <p style="color:#71717a;font-size:12px;">+91 ${order.customerPhone} ${order.customerEmail ? '· ' + order.customerEmail : ''}</p>
-      <p style="color:#a1a1aa;font-size:12px;margin-top:4px;">${order.shippingAddress || 'India'}</p>
-    </div>
 
-    <!-- Ordered Items -->
-    <div style="margin-bottom:14px;">
-      <p style="font-size:10px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.08em;text-transform:uppercase;color:#52525b;margin-bottom:8px;">Order Items</p>
-      <div style="display:flex;flex-direction:column;gap:6px;">
+    <!-- 1. Items -->
+    <div class="card" style="padding:14px;margin-bottom:12px;">
+      <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;margin-bottom:8px;">Items</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
         ${(order.items || []).map(item => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1f1f22;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border-subtle);">
             <div>
-              <p style="color:#d4d4d8;font-size:13px;font-weight:500;">${item.name}</p>
-              <p style="color:#71717a;font-size:11px;">Size ${item.size} · ${item.colour} · Qty ${item.qty}</p>
+              <p style="color:var(--text-main);font-size:14px;font-weight:600;">${item.name}</p>
+              <p style="color:var(--text-secondary);font-size:12.5px;">Colour: ${item.colour || 'Standard'} · Size: ${item.size || 'M'} · Qty: ${item.qty}</p>
             </div>
-            <p style="font-family:'Space Grotesk',sans-serif;font-weight:600;color:#f4f4f5;">${fmtCurrency(item.price * item.qty)}</p>
+            <p style="font-weight:600;color:var(--text-main);">${fmtCurrency(item.price * item.qty)}</p>
           </div>
         `).join('')}
       </div>
       <div style="display:flex;justify-content:space-between;padding-top:10px;">
-        <span style="color:#71717a;font-size:12px;">Grand Total</span>
-        <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:#f4f4f5;font-size:15px;">${fmtCurrency(order.totalAmount)}</span>
+        <span style="color:var(--text-secondary);font-size:13px;font-weight:600;">Order Total</span>
+        <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--text-main);font-size:16px;">${fmtCurrency(order.totalAmount)}</span>
       </div>
     </div>
 
-    <form id="order-update-form" style="border-top:1px solid #27272a;padding-top:16px;">
-      <p style="font-size:10px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.08em;text-transform:uppercase;color:#52525b;margin-bottom:12px;">Update Order & Fulfillment</p>
+    <!-- 2. Customer & Address -->
+    <div class="card" style="padding:14px;margin-bottom:12px;">
+      <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;margin-bottom:6px;">Customer &amp; address</p>
+      <p style="color:var(--text-main);font-size:14px;font-weight:600;">${order.customerName}</p>
+      <p style="color:var(--text-secondary);font-size:13px;">+91 ${order.customerPhone}${order.customerEmail ? ' · ' + order.customerEmail : ''}</p>
+      <p style="color:var(--text-main);font-size:13px;margin-top:6px;">${order.shippingAddress || 'Address not recorded'}</p>
+    </div>
 
-      <div style="display:flex;flex-direction:column;gap:10px;">
+    <!-- 3. WhatsApp (does not alter recorded order status) -->
+    <div class="card" style="padding:14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;">WhatsApp</p>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">Opening WhatsApp leaves the order status unchanged until you save below.</p>
+      </div>
+      <a href="https://wa.me/91${order.customerPhone}?text=${encodeURIComponent(`Hi ${order.customerName}, regarding your BEAR order ${order.orderNumber}`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="color:var(--success-text);border-color:#BBF7D0;background:var(--success-bg);">
+        Open WhatsApp
+      </a>
+    </div>
+
+    <!-- 4. Shipping & tracking + 5. Internal notes -->
+    <form id="order-update-form" class="card" style="padding:14px;">
+      <p style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;margin-bottom:12px;">Shipping &amp; tracking</p>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Status Transition</label>
+          <label for="m-status" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">Order Status</label>
           <select id="m-status" class="admin-select">
-            <option value="pending_whatsapp" ${order.status === 'pending_whatsapp' ? 'selected' : ''}>Pending WhatsApp Verification</option>
+            <option value="pending_whatsapp" ${order.status === 'pending_whatsapp' ? 'selected' : ''}>Awaiting Confirmation (WhatsApp)</option>
             <option value="confirmed" ${order.status === 'confirmed' ? 'selected' : ''}>Confirmed</option>
             <option value="processing" ${order.status === 'processing' ? 'selected' : ''}>Processing</option>
             <option value="shipped" ${order.status === 'shipped' ? 'selected' : ''}>Shipped</option>
@@ -480,7 +515,7 @@ function openOrderModal(order, onUpdate) {
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Courier Partner</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Courier Partner</label>
           <input id="m-carrier" type="text" list="m-carrier-list" class="admin-input" placeholder="e.g. DTDC" value="${order.carrierName || ''}" />
           <datalist id="m-carrier-list">
             <option value="DTDC"></option>
@@ -492,22 +527,22 @@ function openOrderModal(order, onUpdate) {
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Consignment / Tracking Number</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Consignment / Tracking Number</label>
           <input id="m-tracking" type="text" class="admin-input" placeholder="e.g. D12345678" value="${order.trackingNumber || ''}" />
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Tracking Link (Optional)</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Tracking Link (Optional)</label>
           <input id="m-tracking-url" type="url" class="admin-input" placeholder="https://..." value="${order.trackingUrl || ''}" />
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Dispatch Date (Optional)</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Dispatch Date (Optional)</label>
           <input id="m-dispatch-date" type="date" class="admin-input" value="${order.dispatchedAt ? new Date(order.dispatchedAt).toISOString().slice(0, 10) : ''}" />
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Admin Internal Notes</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Admin Internal Notes</label>
           <textarea id="m-notes" class="admin-input" rows="2" style="resize:none;" placeholder="Notes regarding customer or fulfillment...">${order.adminNotes || ''}</textarea>
         </div>
 
@@ -524,7 +559,7 @@ function openOrderModal(order, onUpdate) {
     e.preventDefault();
     const btn = overlay.querySelector('#m-save-btn');
     btn.disabled = true;
-    btn.textContent = 'Saving...';
+    btn.textContent = 'Saving…';
 
     const status = overlay.querySelector('#m-status').value;
     const carrierName = overlay.querySelector('#m-carrier').value.trim() || null;
@@ -543,11 +578,11 @@ function openOrderModal(order, onUpdate) {
         ...(dispatchedAt ? { dispatchedAt } : {}),
         adminNotes,
       });
-      showToast(`Order ${order.orderNumber} updated successfully.`);
+      showToast('Changes saved.');
       close();
       onUpdate();
     } catch (err) {
-      showToast(err.message, 'error');
+      showToast('Couldn’t save changes. Try again.', 'error');
       btn.disabled = false;
       btn.textContent = 'Save Order Changes';
     }

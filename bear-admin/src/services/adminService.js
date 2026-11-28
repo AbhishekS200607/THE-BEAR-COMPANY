@@ -194,6 +194,30 @@ export async function updateProduct(id, payload) {
   throw new Error(d?.error?.message || 'Failed to update product');
 }
 
+export async function updateProductSellingMode(id, payload) {
+  const d = await apiFetch(`/products/${id}/selling-mode`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  if (d?.success) {
+    invalidateProductsCache();
+    return d.data;
+  }
+  throw new Error(d?.error?.message || 'Failed to update selling mode');
+}
+
+export async function bulkUpdateSellingMode(productIds, sellingMode, variantSettingsByProduct = {}) {
+  const d = await apiFetch('/products/bulk-selling-mode', {
+    method: 'POST',
+    body: JSON.stringify({ productIds, sellingMode, variantSettingsByProduct }),
+  });
+  if (d?.success) {
+    invalidateProductsCache();
+    return d.data;
+  }
+  throw new Error(d?.error?.message || 'Failed to bulk update selling mode');
+}
+
 export async function archiveProduct(id, isArchived = true) {
   const d = await apiFetch(`/products/${id}/archive`, {
     method: 'POST',

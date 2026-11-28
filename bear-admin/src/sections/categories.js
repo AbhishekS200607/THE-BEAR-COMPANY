@@ -8,10 +8,10 @@ export async function renderCategories(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('categories')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Categories</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div style="padding:40px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-subtle);">
+        <span style="font-size:36px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('categories')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Error Loading Categories</p>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="cat-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -42,18 +42,18 @@ export async function renderCategories(container) {
         </thead>
         <tbody>
           ${categories.length === 0 ? `
-            <tr><td colspan="6" style="text-align:center;color:#52525b;padding:32px;">No categories found in database.</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:32px;">No categories found in database.</td></tr>
           ` : categories.map(c => `
             <tr>
               <td>
-                <p style="color:#e4e4e7;font-weight:600;font-family:'Space Grotesk',sans-serif;">${c.name}</p>
-                <p style="font-size:11px;color:#52525b;font-family:'Space Grotesk',sans-serif;">slug: ${c.slug}</p>
+                <p style="color:var(--text-main);font-weight:600;font-family:'Space Grotesk',sans-serif;">${c.name}</p>
+                <p style="font-size:11px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;">slug: ${c.slug}</p>
               </td>
               <td>${modeBadge(c.mode)}</td>
-              <td style="font-family:'Space Grotesk',sans-serif;font-size:13px;color:#a1a1aa;">
+              <td style="font-family:'Space Grotesk',sans-serif;font-size:13px;color:var(--text-secondary);">
                 ${c.productCount} products
               </td>
-              <td style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:#71717a;">
+              <td style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:var(--text-secondary);">
                 #${c.displayOrder}
               </td>
               <td><span class="badge badge-green">ACTIVE</span></td>
@@ -114,7 +114,7 @@ function openCategoryModal({ category, onSave }) {
   const isEdit = !!category;
   const modalHtml = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-      <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">
+      <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--text-main);">
         ${isEdit ? 'Edit Category' : 'Create New Category'}
       </p>
       <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
@@ -122,20 +122,20 @@ function openCategoryModal({ category, onSave }) {
 
     <form id="category-form" style="display:flex;flex-direction:column;gap:14px;">
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Category Name</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Category Name</label>
         <input id="cat-name" type="text" class="admin-input" placeholder="e.g. Compression Tops" value="${category?.name || ''}" required />
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Brand Mode</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Brand Mode</label>
           <select id="cat-mode" class="admin-select">
             <option value="bear" ${category?.mode === 'bear' ? 'selected' : ''}>BEAR (Men's Heavyweight)</option>
             <option value="sow" ${category?.mode === 'sow' ? 'selected' : ''}>SOW (Women's Sculpt)</option>
           </select>
         </div>
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Display Order</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Display Order</label>
           <input id="cat-order" type="number" class="admin-input" value="${category?.displayOrder ?? 1}" min="0" />
         </div>
       </div>

@@ -54,6 +54,7 @@ export async function handleGetOrders(req, res, next) {
         id,
         order_number,
         status,
+        order_type,
         customer_name,
         customer_phone,
         delivery_line1,
@@ -64,6 +65,7 @@ export async function handleGetOrders(req, res, next) {
         carrier_name,
         tracking_number,
         tracking_url,
+        dispatched_at,
         admin_notes,
         created_at,
         reservation_expires_at,
@@ -74,7 +76,8 @@ export async function handleGetOrders(req, res, next) {
           sku,
           quantity,
           unit_price_paise,
-          total_price_paise
+          total_price_paise,
+          fulfillment_type
         )
       `)
       .order('created_at', { ascending: false })
@@ -98,6 +101,8 @@ export async function handleGetOrders(req, res, next) {
         id: o.id,
         orderNumber: o.order_number,
         status: o.status,
+        orderType: o.order_type || ((o.order_items || []).some((i) => i.fulfillment_type === 'preorder') ? 'preorder' : 'regular'),
+        isPreorder: (o.order_type === 'preorder') || (o.order_items || []).some((i) => i.fulfillment_type === 'preorder'),
         customerName: o.customer_name,
         customerPhone: o.customer_phone,
         shippingAddress: addressParts.join(', '),
@@ -105,6 +110,7 @@ export async function handleGetOrders(req, res, next) {
         carrierName: o.carrier_name || null,
         trackingNumber: o.tracking_number || null,
         trackingUrl: o.tracking_url || null,
+        dispatchedAt: o.dispatched_at || null,
         adminNotes: o.admin_notes || null,
         createdAt: o.created_at,
         reservationExpiresAt: o.reservation_expires_at,
@@ -114,6 +120,7 @@ export async function handleGetOrders(req, res, next) {
           colour: i.colour_name,
           sku: i.sku,
           qty: i.quantity,
+          fulfillmentType: i.fulfillment_type || 'regular',
           price: (i.unit_price_paise || (i.quantity ? i.total_price_paise / i.quantity : 0)) / 100,
         })),
       };
@@ -493,11 +500,24 @@ export async function handleGetAdminProducts(req, res, next) {
         is_active,
         is_featured,
         is_bestseller,
+        selling_mode,
+        coming_soon_launch_date,
+        preorder_closing_date,
+        preorder_dispatch_window,
         created_at,
         product_variants (
+          id,
           sku,
           colour_name,
-          size
+          size,
+          preorder_enabled,
+          preorder_limit,
+          preorder_reserved,
+          inventory (
+            quantity_available,
+            quantity_reserved,
+            low_stock_threshold
+          )
         ),
         product_images (
           id,
@@ -512,10 +532,42 @@ export async function handleGetAdminProducts(req, res, next) {
     if (error) throw error;
 
     const formatted = (data || []).map((p) => {
-      const variants = p.product_variants || [];
-      const colours = [...new Set(variants.map((v) => v.colour_name).filter(Boolean))];
+      const rawVariants = p.product_variants || [];
+      const variants = rawVariants.map((v) => {
+        const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
+        const qtyAvail = Number(inv?.quantity_available || 0);
+        const qtyRes = Number(inv?.quantity_reserved || 0);
+        return {
+          variantId: v.id,
+          sku: v.sku,
+          colour: v.colour_name,
+          size: v.size,
+          quantityAvailable: qtyAvail,
+          quantityReserved: qtyRes,
+          sellableStock: Math.max(0, qtyAvail - qtyRes),
+          lowStockThreshold: Number(inv?.low_stock_threshold ?? 5),
+          preorderEnabled: v.preorder_enabled !== false,
+          preorderLimit: typeof v.preorder_limit === 'number' ? v.preorder_limit : null,
+          preorderReserved: Number(v.preorder_reserved || 0),
+        };
+      });
+
+      const colours = [...new Set(variants.map((v) => v.colour).filter(Boolean))];
       const sizes = [...new Set(variants.map((v) => v.size).filter(Boolean))];
       const skuBase = variants[0]?.sku ? variants[0].sku.split('-').slice(0, 2).join('-') : p.slug;
+      const totalAvailable = variants.reduce((sum, v) => sum + v.quantityAvailable, 0);
+      const totalReserved = variants.reduce((sum, v) => sum + v.quantityReserved, 0);
+      const totalSellable = variants.reduce((sum, v) => sum + v.sellableStock, 0);
+      const sellingMode = p.selling_mode || 'regular';
+      const effectiveStatus = !p.is_active
+        ? 'archived'
+        : sellingMode === 'coming_soon'
+          ? 'coming_soon'
+          : sellingMode === 'preorder'
+            ? 'preorder'
+            : (sellingMode === 'stockout' || totalSellable <= 0)
+              ? 'stockout'
+              : 'in_stock';
 
       const rawImages = (p.product_images || [])
         .sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || a.display_order - b.display_order);
@@ -535,6 +587,15 @@ export async function handleGetAdminProducts(req, res, next) {
         primaryImage,
         colours: colours.length ? colours : (p.mode === 'bear' ? ['Pitch Black'] : ['Terracotta']),
         sizes: sizes.length ? sizes : ['S', 'M', 'L', 'XL', 'XXL'],
+        variants,
+        totalAvailable,
+        totalReserved,
+        totalSellable,
+        sellingMode,
+        effectiveStatus,
+        comingSoonLaunchDate: p.coming_soon_launch_date || null,
+        preorderClosingDate: p.preorder_closing_date || null,
+        preorderDispatchWindow: p.preorder_dispatch_window || null,
         description: p.description,
         fit: p.fit_details,
         fitDetails: p.fit_details,
@@ -582,10 +643,14 @@ export async function handleCreateProduct(req, res, next) {
       deliveryInfo,
       isPublished,
       isActive,
+      sellingMode = 'regular',
+      comingSoonLaunchDate = null,
+      preorderClosingDate = null,
+      preorderDispatchWindow = null,
       colours = [],
       sizes = [],
       images = [],
-      initialStock = 30,
+      initialStock = 0,
       lowStockThreshold = 5,
     } = req.body;
 
@@ -617,6 +682,10 @@ export async function handleCreateProduct(req, res, next) {
         care_instructions: careVal,
         delivery_info: deliveryVal,
         is_active: resolvedActive,
+        selling_mode: ['regular', 'stockout', 'coming_soon', 'preorder'].includes(sellingMode) ? sellingMode : 'regular',
+        coming_soon_launch_date: comingSoonLaunchDate || null,
+        preorder_closing_date: preorderClosingDate || null,
+        preorder_dispatch_window: preorderDispatchWindow || null,
       })
       .select()
       .single();
@@ -645,9 +714,9 @@ export async function handleCreateProduct(req, res, next) {
       if (!varErr && variant) {
         await supabaseAdmin.from('inventory').insert({
           variant_id: variant.id,
-          quantity_available: initialStock || 30,
+          quantity_available: typeof initialStock === 'number' ? initialStock : 0,
           quantity_reserved: 0,
-          low_stock_threshold: lowStockThreshold || 5,
+          low_stock_threshold: typeof lowStockThreshold === 'number' ? lowStockThreshold : 5,
         });
       }
     }
@@ -704,6 +773,11 @@ export async function handleUpdateProduct(req, res, next) {
       isActive,
       isFeatured,
       isBestseller,
+      sellingMode,
+      comingSoonLaunchDate,
+      preorderClosingDate,
+      preorderDispatchWindow,
+      variantSettings,
       mode,
       images,
     } = req.body;
@@ -735,7 +809,20 @@ export async function handleUpdateProduct(req, res, next) {
     if (isActive !== undefined) updates.is_active = isActive;
     if (typeof isFeatured === 'boolean') updates.is_featured = isFeatured;
     if (typeof isBestseller === 'boolean') updates.is_bestseller = isBestseller;
+    if (sellingMode !== undefined && ['regular', 'stockout', 'coming_soon', 'preorder'].includes(sellingMode)) {
+      updates.selling_mode = sellingMode;
+    }
+    if (comingSoonLaunchDate !== undefined) updates.coming_soon_launch_date = comingSoonLaunchDate || null;
+    if (preorderClosingDate !== undefined) updates.preorder_closing_date = preorderClosingDate || null;
+    if (preorderDispatchWindow !== undefined) updates.preorder_dispatch_window = preorderDispatchWindow || null;
     if (mode) updates.mode = mode;
+
+    if (sellingMode === 'preorder' && Array.isArray(variantSettings) && variantSettings.length > 0) {
+      const anyEnabled = variantSettings.some((vs) => vs && vs.preorderEnabled !== false);
+      if (!anyEnabled) {
+        return errorResponse(res, 'Select at least one variant to enable for Preorder.', 400);
+      }
+    }
 
     const { data, error } = await supabaseAdmin
       .from('products')
@@ -746,14 +833,38 @@ export async function handleUpdateProduct(req, res, next) {
 
     if (error) throw error;
 
+    if (Array.isArray(variantSettings) && variantSettings.length > 0) {
+      for (const vs of variantSettings) {
+        if (!vs?.variantId) continue;
+        const vUpdates = {};
+        if (typeof vs.preorderEnabled === 'boolean') vUpdates.preorder_enabled = vs.preorderEnabled;
+        if (vs.preorderLimit !== undefined) {
+          vUpdates.preorder_limit = vs.preorderLimit === null || vs.preorderLimit === '' ? null : Number(vs.preorderLimit);
+        }
+        if (Object.keys(vUpdates).length > 0) {
+          await supabaseAdmin
+            .from('product_variants')
+            .update(vUpdates)
+            .eq('id', vs.variantId)
+            .eq('product_id', id);
+        }
+      }
+    }
+
     if (Array.isArray(images)) {
+      const { data: existingImgs } = await supabaseAdmin
+        .from('product_images')
+        .select('image_url, alt_text')
+        .eq('product_id', id);
+      const altByUrl = new Map((existingImgs || []).map((r) => [r.image_url, r.alt_text]));
+
       await supabaseAdmin.from('product_images').delete().eq('product_id', id);
       const validImages = images.filter(Boolean);
       if (validImages.length > 0) {
         const imageRows = validImages.map((url, idx) => ({
           product_id: id,
           image_url: url,
-          alt_text: `${name || data.name || 'Product'} photo ${idx + 1}`,
+          alt_text: altByUrl.get(url) || `${name || data.name || 'Product'} photo ${idx + 1}`,
           display_order: idx,
           is_primary: idx === 0,
         }));
@@ -772,6 +883,226 @@ export async function handleUpdateProduct(req, res, next) {
 
     clearProductCatalogCache();
     return successResponse(res, data, 200, 'Product updated successfully');
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function handleUpdateSellingMode(req, res, next) {
+  try {
+    const { id } = req.params;
+    const {
+      sellingMode,
+      comingSoonLaunchDate,
+      preorderClosingDate,
+      preorderDispatchWindow,
+      variantSettings,
+    } = req.body;
+
+    if (!['regular', 'stockout', 'coming_soon', 'preorder'].includes(sellingMode)) {
+      return errorResponse(res, 'Invalid selling mode', 400);
+    }
+
+    const { data: prod, error: fetchErr } = await supabaseAdmin
+      .from('products')
+      .select(`
+        id, name, is_active, selling_mode,
+        product_variants(id, preorder_enabled, inventory(quantity_available, quantity_reserved))
+      `)
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchErr) throw fetchErr;
+    if (!prod) return errorResponse(res, 'Product not found', 404);
+
+    if (sellingMode === 'preorder') {
+      if (Array.isArray(variantSettings) && variantSettings.length > 0) {
+        const anyEnabled = variantSettings.some((vs) => vs && vs.preorderEnabled !== false);
+        if (!anyEnabled) {
+          return errorResponse(res, 'Select at least one variant to enable for Preorder.', 400);
+        }
+      } else {
+        const anyExistingEnabled = (prod.product_variants || []).some((v) => v.preorder_enabled !== false);
+        if (!anyExistingEnabled) {
+          return errorResponse(res, 'Select at least one variant to enable for Preorder.', 400);
+        }
+      }
+    }
+
+    const totalSellable = (prod.product_variants || []).reduce((sum, v) => {
+      const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
+      return sum + Math.max(0, Number(inv?.quantity_available || 0) - Number(inv?.quantity_reserved || 0));
+    }, 0);
+
+    const updates = {
+      selling_mode: sellingMode,
+      updated_at: new Date().toISOString(),
+    };
+    if (comingSoonLaunchDate !== undefined) updates.coming_soon_launch_date = comingSoonLaunchDate || null;
+    if (preorderClosingDate !== undefined) updates.preorder_closing_date = preorderClosingDate || null;
+    if (preorderDispatchWindow !== undefined) updates.preorder_dispatch_window = preorderDispatchWindow || null;
+
+    const { data: updated, error: updErr } = await supabaseAdmin
+      .from('products')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (updErr) throw updErr;
+
+    if (Array.isArray(variantSettings) && variantSettings.length > 0) {
+      for (const vs of variantSettings) {
+        if (!vs?.variantId) continue;
+        const vUpdates = {};
+        if (typeof vs.preorderEnabled === 'boolean') vUpdates.preorder_enabled = vs.preorderEnabled;
+        if (vs.preorderLimit !== undefined) {
+          vUpdates.preorder_limit = vs.preorderLimit === null || vs.preorderLimit === '' ? null : Number(vs.preorderLimit);
+        }
+        if (Object.keys(vUpdates).length > 0) {
+          await supabaseAdmin
+            .from('product_variants')
+            .update(vUpdates)
+            .eq('id', vs.variantId)
+            .eq('product_id', id);
+        }
+      }
+    }
+
+    await logAdminAction({
+      adminId: req.user?.id,
+      action: 'UPDATE_SELLING_MODE',
+      targetEntity: 'products',
+      targetId: id,
+      changes: { previousMode: prod.selling_mode, ...updates },
+      ipAddress: req.ip,
+    });
+
+    clearProductCatalogCache();
+
+    const effectiveTab = !updated.is_active
+      ? 'archived'
+      : sellingMode === 'coming_soon'
+        ? 'coming_soon'
+        : sellingMode === 'preorder'
+          ? 'preorder'
+          : (sellingMode === 'stockout' || totalSellable <= 0)
+            ? 'stockout'
+            : 'in_stock';
+
+    return successResponse(res, {
+      product: updated,
+      totalSellable,
+      effectiveTab,
+      noSellableStockOnRegular: sellingMode === 'regular' && totalSellable <= 0,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function handleBulkUpdateSellingMode(req, res, next) {
+  try {
+    const { productIds = [], sellingMode, variantSettingsByProduct = {} } = req.body;
+    if (!['regular', 'stockout', 'coming_soon', 'preorder'].includes(sellingMode)) {
+      return errorResponse(res, 'Invalid selling mode', 400);
+    }
+    if (!Array.isArray(productIds) || productIds.length === 0) {
+      return errorResponse(res, 'No products selected', 400);
+    }
+
+    const updated = [];
+    const failed = [];
+
+    for (const pid of productIds) {
+      try {
+        const { data: prod, error: fetchErr } = await supabaseAdmin
+          .from('products')
+          .select('id, name, is_active, selling_mode, product_variants(id, preorder_enabled, inventory(quantity_available, quantity_reserved))')
+          .eq('id', pid)
+          .maybeSingle();
+
+        if (fetchErr) throw fetchErr;
+        if (!prod) {
+          failed.push({ id: pid, name: pid, reason: 'Product not found' });
+          continue;
+        }
+        if (!prod.is_active) {
+          failed.push({ id: pid, name: prod.name, reason: 'Archived/Draft listing — publish in Products first' });
+          continue;
+        }
+
+        const perProductVariants = Array.isArray(variantSettingsByProduct?.[pid])
+          ? variantSettingsByProduct[pid]
+          : null;
+
+        if (sellingMode === 'preorder') {
+          if (perProductVariants && perProductVariants.length > 0) {
+            const anyEnabled = perProductVariants.some((vs) => vs && vs.preorderEnabled !== false);
+            if (!anyEnabled) {
+              failed.push({ id: pid, name: prod.name, reason: 'Select at least one variant to enable for Preorder' });
+              continue;
+            }
+          } else {
+            const anyExistingEnabled = (prod.product_variants || []).some((v) => v.preorder_enabled !== false);
+            if (!anyExistingEnabled) {
+              failed.push({ id: pid, name: prod.name, reason: 'No variants enabled for Preorder' });
+              continue;
+            }
+          }
+        }
+
+        const totalSellable = (prod.product_variants || []).reduce((sum, v) => {
+          const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
+          return sum + Math.max(0, Number(inv?.quantity_available || 0) - Number(inv?.quantity_reserved || 0));
+        }, 0);
+
+        const { error: updErr } = await supabaseAdmin
+          .from('products')
+          .update({ selling_mode: sellingMode, updated_at: new Date().toISOString() })
+          .eq('id', pid);
+
+        if (updErr) throw updErr;
+
+        if (perProductVariants && perProductVariants.length > 0) {
+          for (const vs of perProductVariants) {
+            if (!vs?.variantId) continue;
+            const vUpdates = {};
+            if (typeof vs.preorderEnabled === 'boolean') vUpdates.preorder_enabled = vs.preorderEnabled;
+            if (vs.preorderLimit !== undefined) {
+              vUpdates.preorder_limit = vs.preorderLimit === null || vs.preorderLimit === '' ? null : Number(vs.preorderLimit);
+            }
+            if (Object.keys(vUpdates).length > 0) {
+              await supabaseAdmin
+                .from('product_variants')
+                .update(vUpdates)
+                .eq('id', vs.variantId)
+                .eq('product_id', pid);
+            }
+          }
+        }
+
+        await logAdminAction({
+          adminId: req.user?.id,
+          action: 'BULK_UPDATE_SELLING_MODE',
+          targetEntity: 'products',
+          targetId: pid,
+          changes: { previousMode: prod.selling_mode, selling_mode: sellingMode },
+          ipAddress: req.ip,
+        });
+
+        updated.push({
+          id: pid,
+          name: prod.name,
+          noSellableStockOnRegular: sellingMode === 'regular' && totalSellable <= 0,
+        });
+      } catch (itemErr) {
+        failed.push({ id: pid, name: pid, reason: itemErr.message || 'Update failed' });
+      }
+    }
+
+    clearProductCatalogCache();
+    return successResponse(res, { updated, failed, sellingMode });
   } catch (err) {
     return next(err);
   }

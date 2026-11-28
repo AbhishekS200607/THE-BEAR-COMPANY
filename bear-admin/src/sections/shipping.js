@@ -8,10 +8,10 @@ export async function renderShipping(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('shipping')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Logistics</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div class="card" style="padding:40px;text-align:center;">
+        <span style="font-size:32px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('shipping')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Couldn’t load this list.</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="ship-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -24,72 +24,74 @@ export async function renderShipping(container) {
   container.innerHTML = `
     <div class="section-header">
       <div>
-        <p class="section-title">Shipping & Logistics</p>
-        <p class="section-subtitle">Courier partner assignment, AWB tracking link entry, and transit milestones</p>
+        <h1 class="section-title">Shipping</h1>
+        <p class="section-subtitle">Assign courier partner, consignment number, tracking link, and dispatch date</p>
       </div>
     </div>
 
-    <!-- Logistics Policy Quick Reference -->
-    <div style="background:#18181b;border:1px solid #27272a;padding:16px;margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">
+    <!-- Shipping Notes & Business Location -->
+    <div class="card" style="padding:16px;margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">
       <div>
-        <span style="color:#22d3ee;display:inline-flex;">${getIcon('shipping')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">STANDARD COURIER</p>
-        <p style="font-size:11px;color:#71717a;">Shipped via standard courier partners such as DTDC. Carrier may vary by order.</p>
+        <span style="color:var(--text-main);display:inline-flex;">${getIcon('shipping')}</span>
+        <p style="font-size:13px;font-weight:700;color:var(--text-main);margin-top:4px;">Standard Courier</p>
+        <p style="font-size:12.5px;color:var(--text-secondary);">We ship via standard couriers such as DTDC. Postal lookup helps verify address details. Confirm courier availability separately.</p>
       </div>
       <div>
-        <span style="color:#fbbf24;display:inline-flex;">${getIcon('mapPin')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">BUSINESS LOCATION</p>
-        <p style="font-size:11px;color:#71717a;">Ambalapuzha, Alappuzha, Kerala, India — 688561.</p>
+        <span style="color:var(--text-main);display:inline-flex;">${getIcon('mapPin')}</span>
+        <p style="font-size:13px;font-weight:700;color:var(--text-main);margin-top:4px;">Business Location</p>
+        <p style="font-size:12.5px;color:var(--text-secondary);">Ambalapuzha, Alappuzha, Kerala, India — 688561</p>
       </div>
       <div>
-        <span style="color:#34d399;display:inline-flex;">${getIcon('clock')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">WHATSAPP-ASSISTED FLOW</p>
-        <p style="font-size:11px;color:#71717a;">Delivery availability, charges, and tracking details confirmed on WhatsApp.</p>
+        <span style="color:var(--text-main);display:inline-flex;">${getIcon('clock')}</span>
+        <p style="font-size:13px;font-weight:700;color:var(--text-main);margin-top:4px;">WhatsApp Confirmation</p>
+        <p style="font-size:12.5px;color:var(--text-secondary);">Delivery availability, charges, and estimated timing are confirmed on WhatsApp.</p>
       </div>
     </div>
 
-    <div class="card" style="overflow-x:auto;">
+    <div class="card table-scroll">
       <table>
         <thead><tr>
-          <th>Order Ref</th>
-          <th>Customer & Destination</th>
+          <th>Order</th>
+          <th>Customer &amp; Address</th>
           <th>Status</th>
-          <th>Courier Carrier</th>
-          <th>AWB / Tracking Number</th>
+          <th>Courier</th>
+          <th>Consignment #</th>
+          <th>Dispatch Date</th>
           <th>Tracking URL</th>
           <th>Action</th>
         </tr></thead>
         <tbody>
           ${dispatchableOrders.length === 0 ? `
-            <tr><td colspan="7" style="text-align:center;color:#71717a;padding:32px;">No active orders requiring dispatch at this time.</td></tr>
+            <tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:32px;">No orders ready for dispatch.</td></tr>
           ` : dispatchableOrders.map(o => `
             <tr>
               <td>
-                <p style="font-family:'Space Grotesk',sans-serif;font-weight:600;color:#e4e4e7;">${o.orderNumber}</p>
-                <p style="font-size:11px;color:#52525b;">${new Date(o.createdAt).toLocaleDateString('en-IN')}</p>
+                <p style="font-family:monospace;font-weight:600;color:var(--text-main);">${o.orderNumber}</p>
+                <p style="font-size:12px;color:var(--text-secondary);">${new Date(o.createdAt).toLocaleDateString('en-IN')}</p>
               </td>
               <td>
-                <p style="color:#e4e4e7;font-weight:500;">${o.customerName}</p>
-                <p style="font-size:11px;color:#71717a;">${o.shippingAddress || 'India'}</p>
+                <p style="color:var(--text-main);font-weight:600;">${o.customerName}</p>
+                <p style="font-size:12px;color:var(--text-secondary);">${o.shippingAddress || 'Address not recorded'}</p>
               </td>
               <td>${statusBadge(o.status)}</td>
               <td>
-                <span style="font-size:12px;font-family:'Space Grotesk',sans-serif;color:${o.carrierName ? '#34d399' : '#71717a'};">
-                  ${o.carrierName || 'Unassigned'}
-                </span>
+                ${o.carrierName
+                  ? `<span class="badge badge-green">${o.carrierName}</span>`
+                  : `<span class="badge badge-zinc">Not assigned</span>`}
               </td>
-              <td>
-                <span style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:#a1a1aa;">
-                  ${o.trackingNumber || '—'}
-                </span>
+              <td style="font-family:monospace;font-size:13px;color:var(--text-main);">
+                ${o.trackingNumber || '—'}
+              </td>
+              <td style="font-size:13px;color:var(--text-secondary);">
+                ${o.dispatchedAt ? new Date(o.dispatchedAt).toLocaleDateString('en-IN') : '—'}
               </td>
               <td>
                 ${o.trackingUrl ? `
-                  <a href="${o.trackingUrl}" target="_blank" rel="noopener noreferrer" style="color:#22d3ee;font-size:11px;text-decoration:underline;">View Link</a>
-                ` : '<span style="color:#52525b;font-size:11px;">None</span>'}
+                  <a href="${o.trackingUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--text-main);font-size:12.5px;text-decoration:underline;">Open Link</a>
+                ` : '<span style="color:var(--text-secondary);font-size:12px;">—</span>'}
               </td>
               <td>
-                <button class="admin-btn primary ship-update-btn" data-id="${o.id}" style="padding:4px 10px;font-size:11px;">
+                <button class="admin-btn primary ship-update-btn" data-id="${o.id}" style="padding:5px 10px;font-size:12px;">
                   Update Courier
                 </button>
               </td>
@@ -112,15 +114,15 @@ function openShippingModal(order, onSaved) {
   const modalHtml = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
       <div>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">Dispatch & Tracking Entry</p>
-        <p style="font-size:11px;color:#71717a;">${order.orderNumber} · ${order.customerName}</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);">Dispatch &amp; Tracking</p>
+        <p style="font-size:13px;color:var(--text-secondary);">${order.orderNumber} · ${order.customerName}</p>
       </div>
-      <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
+      <button id="modal-close" class="admin-btn" style="padding:5px 10px;">✕</button>
     </div>
 
     <form id="shipping-form" style="display:flex;flex-direction:column;gap:14px;">
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Courier Partner</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Courier Partner</label>
         <input id="ship-carrier" type="text" list="ship-carrier-list" class="admin-input" placeholder="e.g. DTDC" value="${order.carrierName || 'DTDC'}" required />
         <datalist id="ship-carrier-list">
           <option value="DTDC"></option>
@@ -132,22 +134,22 @@ function openShippingModal(order, onSaved) {
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Consignment / Tracking Number</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Consignment / Tracking Number</label>
         <input id="ship-awb" type="text" class="admin-input" placeholder="e.g. D12345678" value="${order.trackingNumber || ''}" required />
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Tracking Link (Optional)</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Tracking Link (Optional)</label>
         <input id="ship-url" type="url" class="admin-input" placeholder="https://..." value="${order.trackingUrl || ''}" />
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Dispatch Date</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Dispatch Date</label>
         <input id="ship-dispatch-date" type="date" class="admin-input" value="${order.dispatchedAt ? new Date(order.dispatchedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)}" />
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Order Status Update</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Order Status Update</label>
         <select id="ship-status" class="admin-select">
           <option value="shipped" selected>Shipped (Dispatched to Courier)</option>
           <option value="processing">Processing (Packing in Hub)</option>
@@ -168,7 +170,7 @@ function openShippingModal(order, onSaved) {
     e.preventDefault();
     const btn = overlay.querySelector('#ship-submit-btn');
     btn.disabled = true;
-    btn.textContent = 'Saving...';
+    btn.textContent = 'Saving…';
 
     const carrierName = overlay.querySelector('#ship-carrier').value.trim();
     const trackingNumber = overlay.querySelector('#ship-awb').value.trim();
@@ -186,11 +188,11 @@ function openShippingModal(order, onSaved) {
         ...(dispatchedAt ? { dispatchedAt } : {}),
       });
 
-      showToast(`Shipping details updated for ${order.orderNumber}`);
+      showToast('Changes saved.');
       close();
       onSaved();
     } catch (err) {
-      showToast(err.message, 'error');
+      showToast('Couldn’t save changes. Try again.', 'error');
       btn.disabled = false;
       btn.textContent = 'Save Tracking Details';
     }

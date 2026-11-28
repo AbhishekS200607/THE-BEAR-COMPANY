@@ -76,14 +76,14 @@ async function resolveCartVariantId(item) {
   try {
     const slugCandidates = [item.slug, item.id].filter(Boolean);
     for (const slug of slugCandidates) {
-      const res = await fetch(`${API_BASE}/products/${encodeURIComponent(slug)}`);
+      const res = await fetch(`${API_BASE}/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         if (json.data) {
           const match = matchExactVariant(json.data, item);
           if (match) {
-            if (match.available === false || (typeof match.stock === 'number' && match.stock <= 0)) {
-              throw new Error(`"${item.name}" (${item.colour || 'Standard'} / ${item.size || 'M'}) is out of stock. Please reselect an available variant.`);
+            if (match.available === false) {
+              throw new Error(`"${item.name}" (${item.colour || 'Standard'} / ${item.size || 'M'}) is currently unavailable or out of stock. Please remove it or select an available variant.`);
             }
             if (match.variantId) return match.variantId;
           }
@@ -106,8 +106,8 @@ async function resolveCartVariantId(item) {
             if (detailJson.data) {
               const match = matchExactVariant(detailJson.data, item);
               if (match) {
-                if (match.available === false || (typeof match.stock === 'number' && match.stock <= 0)) {
-                  throw new Error(`"${item.name}" (${item.colour || 'Standard'} / ${item.size || 'M'}) is out of stock. Please reselect an available variant.`);
+                if (match.available === false) {
+                  throw new Error(`"${item.name}" (${item.colour || 'Standard'} / ${item.size || 'M'}) is currently unavailable or out of stock. Please remove it or select an available variant.`);
                 }
                 if (match.variantId) return match.variantId;
               }
@@ -117,7 +117,7 @@ async function resolveCartVariantId(item) {
       }
     }
   } catch (err) {
-    if (err.message && err.message.includes('out of stock')) throw err;
+    if (err.message && (err.message.includes('out of stock') || err.message.includes('unavailable'))) throw err;
     console.warn('[BEAR Checkout] Error resolving variant ID from API:', err.message);
   }
   return null;
@@ -134,70 +134,20 @@ export async function submitOrder(bagData, detailsData, couponCode = null) {
     const cart = bagData || getCart();
     const total = getCartTotal();
     const hasPreorderItems = cart.some((item) => Boolean(item.isPreorder));
+    const hasRegularItems = cart.some((item) => !item.isPreorder);
 
-    if (hasPreorderItems) {
-      const normalizedPhone = (detailsData.mobile || '').replace(/[^0-9]/g, '').slice(-10);
-      const normalizedPincode = (detailsData.pincode || '').slice(0, 6);
-      const orderNumber = `BEAR-PRE-${Date.now().toString().slice(-6)}`;
-      const lines = [
-        `*NEW PREORDER REQUEST — BEAR.*`,
-        `Preorder Reference: ${orderNumber}`,
-        ``,
-        `*Customer Details:*`,
-        `• Name: ${detailsData.fullName || 'Guest Customer'}`,
-        `• Mobile: ${normalizedPhone}`,
-        ``,
-        `*Shipping Address:*`,
-        `${detailsData.address || ''}${detailsData.locality ? ', ' + detailsData.locality : ''}${detailsData.landmark ? ', ' + detailsData.landmark : ''}`,
-        `${detailsData.city || ''}${detailsData.district && detailsData.district.toLowerCase() !== (detailsData.city || '').toLowerCase() ? ', ' + detailsData.district : ''}, ${detailsData.state || ''} — ${normalizedPincode}`,
-        ``,
-        `*Preorder Items:*`,
-        ...cart.map(
-          (item) => `• ${item.name} (${item.size || 'M'} / ${item.colour || 'Standard'}) × ${item.quantity || 1}${item.isPreorder ? ' [PREORDER]' : ''}`
-        ),
-        ``,
-        `*Estimated Total:* ₹${total.toLocaleString('en-IN')}`,
-        ``,
-        `Please confirm my preorder and share expected dispatch dates.`,
-      ];
-      const rawMessage = lines.join('\n');
-      const whatsappUrl = `https://wa.me/919605210198?text=${encodeURIComponent(rawMessage)}`;
-      const preorderOrder = {
-        success: true,
-        orderNumber,
-        id: orderNumber,
-        isPreorder: true,
-        estimatedDelivery: 'Preorder — Dispatch timeline confirmed on WhatsApp',
-        items: cart,
-        subtotal: total,
-        discount: 0,
-        total,
-        whatsappHandoff: { rawMessage, whatsappUrl, businessNumber: '919605210198' },
-        details: detailsData,
-        status: 'preorder_whatsapp',
-        createdAt: new Date().toISOString(),
-      };
-      addOrder(preorderOrder);
-      clearCart();
-      return preorderOrder;
+    if (hasPreorderItems && hasRegularItems) {
+      throw new Error('Regular and preorder items cannot be combined in one order. Please remove one type from your bag first.');
     }
 
-    // Ensure all items carry real, live-validated UUIDs from Supabase
-    const catalogStale = getCatalogStatus().isStale;
+    // Always re-validate every cart item against live product API before placing order
+    // (catches Stockout, Coming Soon, or disabled preorder variants even if added earlier)
     for (const item of cart) {
-      if (catalogStale) {
-        // Re-validate against live product API when catalog was loaded from stale fallback
-        const liveVariantId = await resolveCartVariantId({ ...item, variantId: null });
-        if (!liveVariantId) {
-          throw new Error(`Live stock check failed for "${item.name}". Please reconnect and try again.`);
-        }
-        item.variantId = liveVariantId;
-      } else if (!item.variantId || !UUID_REGEX.test(item.variantId)) {
-        item.variantId = await resolveCartVariantId(item);
+      const liveVariantId = await resolveCartVariantId({ ...item, variantId: null });
+      if (!liveVariantId) {
+        throw new Error(`Live stock check failed for "${item.name}". Please remove it or try again.`);
       }
-      if (!item.variantId) {
-        throw new Error(`Variant ID missing for "${item.name}" (${item.colour || 'Standard'} / ${item.size || 'M'}). Please re-select your colour and size from the product page.`);
-      }
+      item.variantId = liveVariantId;
     }
 
     const appliedCoupon = detailsData?.coupon || couponCode || null;
@@ -258,6 +208,13 @@ export async function submitOrder(bagData, detailsData, couponCode = null) {
     const orderNumber = serverOrder.orderNumber || serverOrder.order_number || `BEAR-${Date.now().toString().slice(-8)}`;
     const reservationExpiresAt = serverOrder.reservationExpiresAt || serverOrder.reservation_expires_at || new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
+    const isPreorderOrder = Boolean(
+      serverOrder.orderType === 'preorder' || serverOrder.isPreorder || hasPreorderItems
+    );
+    const dispatchWindow =
+      cart.find((i) => i.preorderDispatchWindow)?.preorderDispatchWindow ||
+      'Dispatch timing will be confirmed on WhatsApp.';
+
     const newOrder = {
       success: true,
       orderNumber,
@@ -265,7 +222,9 @@ export async function submitOrder(bagData, detailsData, couponCode = null) {
       backendId: serverOrder.id,
       guestActionToken: serverOrder.guestActionToken || null,
       reservationExpiresAt,
-      estimatedDelivery: 'Confirmed on WhatsApp',
+      orderType: serverOrder.orderType || (isPreorderOrder ? 'preorder' : 'regular'),
+      isPreorder: isPreorderOrder,
+      estimatedDelivery: isPreorderOrder ? dispatchWindow : 'Confirmed on WhatsApp',
       items: cart,
       subtotal: typeof serverOrder.subtotal === 'number' ? serverOrder.subtotal : total,
       discount: typeof serverOrder.discount === 'number' ? serverOrder.discount : 0,
@@ -288,10 +247,11 @@ export async function submitOrder(bagData, detailsData, couponCode = null) {
 }
 
 export function generateWhatsAppMessage(order) {
+  const isPreorder = Boolean(order.isPreorder || order.orderType === 'preorder');
   const lines = [
-    `Hello BEAR! I'd like to place an order.`,
+    isPreorder ? `Hello BEAR! I'd like to request a preorder.` : `Hello BEAR! I'd like to place an order.`,
     ``,
-    `Order: ${order.orderNumber || order.id}`,
+    `${isPreorder ? 'Preorder' : 'Order'}: ${order.orderNumber || order.id}`,
     ``,
     ...(order.items || []).map(
       (item) => `• ${item.name} — ${item.size} / ${item.colour} × ${item.quantity || 1}`

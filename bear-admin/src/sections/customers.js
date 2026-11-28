@@ -8,10 +8,10 @@ export async function renderCustomers(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('customers')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Customer CRM</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div style="padding:40px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-subtle);">
+        <span style="font-size:36px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('customers')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Error Loading Customer CRM</p>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="cust-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -40,7 +40,7 @@ export async function renderCustomers(container) {
         </tr></thead>
         <tbody>
           ${customers.length === 0 ? `
-            <tr><td colspan="7" style="text-align:center;color:#52525b;padding:32px;">No customer records found.</td></tr>
+            <tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:32px;">No customer records found.</td></tr>
           ` : customers.map(c => {
             const cleanDigits = (c.phone || '').replace(/\D/g, '').replace(/^91/, '');
             const displayPhone = cleanDigits ? `+91 ${cleanDigits}` : (c.phone || '—');
@@ -48,24 +48,24 @@ export async function renderCustomers(container) {
             return `
             <tr>
               <td>
-                <p style="color:#e4e4e7;font-weight:600;">${c.name}</p>
-                <p style="font-size:11px;color:#52525b;">Joined ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : 'Recently'}</p>
+                <p style="color:var(--text-main);font-weight:600;">${c.name}</p>
+                <p style="font-size:11px;color:var(--text-secondary);">Joined ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : 'Recently'}</p>
               </td>
               <td>
-                <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:#d4d4d8;">${displayPhone}</p>
-                <p style="font-size:11px;color:#71717a;">${c.email || 'No email attached'}</p>
+                <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;color:var(--text-main);">${displayPhone}</p>
+                <p style="font-size:11px;color:var(--text-secondary);">${c.email || 'No email attached'}</p>
               </td>
               <td>
-                <span style="font-size:12px;color:#a1a1aa;">${c.city || 'India'}${c.state ? ', ' + c.state : ''}</span>
+                <span style="font-size:12px;color:var(--text-secondary);">${c.city || 'India'}${c.state ? ', ' + c.state : ''}</span>
               </td>
               <td>
                 <span class="badge badge-bear">${c.orderCount || 0} Orders</span>
               </td>
               <td>
-                <p style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:#f4f4f5;">${fmtCurrency(c.totalSpent || 0)}</p>
+                <p style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--text-main);">${fmtCurrency(c.totalSpent || 0)}</p>
               </td>
               <td>
-                <span style="font-size:11px;color:${c.notes ? '#fbbf24' : '#52525b'};font-style:${c.notes ? 'normal' : 'italic'};">
+                <span style="font-size:11px;color:${c.notes ? 'var(--pending-text)' : 'var(--text-secondary)'};font-style:${c.notes ? 'normal' : 'italic'};">
                   ${c.notes || 'No notes added'}
                 </span>
               </td>
@@ -75,7 +75,7 @@ export async function renderCustomers(container) {
                     Edit Note
                   </button>
                   ${waNumber ? `
-                    <a href="https://wa.me/${waNumber}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:4px 8px;font-size:10px;text-decoration:none;color:#34d399;">
+                    <a href="https://wa.me/${waNumber}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:4px 8px;font-size:10px;text-decoration:none;color:var(--success-text);">
                       WA
                     </a>
                   ` : ''}
@@ -100,15 +100,15 @@ function openNoteModal(customer, onSaved) {
   const modalHtml = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
       <div>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">Customer Support Notes</p>
-        <p style="font-size:11px;color:#71717a;">${customer.name} (+91 ${customer.phone || '—'})</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--text-main);">Customer Support Notes</p>
+        <p style="font-size:11px;color:var(--text-secondary);">${customer.name} (+91 ${customer.phone || '—'})</p>
       </div>
       <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
     </div>
 
     <form id="note-form" style="display:flex;flex-direction:column;gap:14px;">
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Support & Delivery Preferences</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Support & Delivery Preferences</label>
         <textarea id="note-text" class="admin-input" rows="4" placeholder="Enter sizing notes, delivery instructions, VIP status...">${customer.notes || ''}</textarea>
       </div>
       <button type="submit" id="save-note-btn" class="admin-btn primary" style="width:100%;justify-content:center;padding:10px;">

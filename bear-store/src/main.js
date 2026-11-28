@@ -4,6 +4,7 @@
  */
 
 import { getMode, setMode, subscribe } from './state/store.js';
+import { invalidateProductCaches } from './services/productService.js';
 import { hasConsent } from './services/cookieService.js';
 import { mount as mountAnnouncement } from './components/announcementBar.js';
 import { mount as mountHeader } from './components/header.js';
@@ -338,6 +339,30 @@ function init() {
     document.documentElement.setAttribute('data-mode', mode);
     router({ preserveScroll: true });
   });
+
+  // 5b. Revalidate product caches & active view when tab regains focus
+  let lastFocusRevalidate = 0;
+  const handleTabFocusRevalidate = () => {
+    if (document.visibilityState && document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - lastFocusRevalidate < 2500) return;
+    lastFocusRevalidate = now;
+    invalidateProductCaches();
+    const rawHash = (window.location.hash || '').replace(/^#\/?/, '');
+    const routePath = rawHash.split('?')[0];
+    if (
+      routePath === '' ||
+      routePath === 'home' ||
+      routePath === 'collection' ||
+      routePath.startsWith('product/') ||
+      routePath === 'cart' ||
+      routePath === 'checkout'
+    ) {
+      router({ preserveScroll: true });
+    }
+  };
+  window.addEventListener('focus', handleTabFocusRevalidate);
+  document.addEventListener('visibilitychange', handleTabFocusRevalidate);
 
   // 6. Initial route execution
   router();

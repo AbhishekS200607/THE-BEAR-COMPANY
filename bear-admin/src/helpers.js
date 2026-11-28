@@ -73,11 +73,12 @@ export function openModal(html) {
 
 export function showToast(msg, type = 'success') {
   const el = document.createElement('div');
-  const bg = type === 'error' ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)';
-  const border = type === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)';
-  const color = type === 'error' ? '#f87171' : '#34d399';
-  el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:999;padding:10px 16px;background:${bg};border:1px solid ${border};color:${color};font-size:12px;font-family:'Space Grotesk',sans-serif;font-weight:600;letter-spacing:0.04em;max-width:320px;`;
+  const isError = type === 'error';
+  const bg = isError ? 'var(--error-bg, #FEE2E2)' : 'var(--success-bg, #DCFCE7)';
+  const border = isError ? '#FECACA' : '#BBF7D0';
+  const color = isError ? 'var(--error-text, #991B1B)' : 'var(--success-text, #166534)';
+  el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:999;padding:10px 16px;background:${bg};border:1px solid ${border};border-radius:8px;color:${color};font-size:13px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;max-width:340px;box-shadow:0 4px 12px rgba(24,24,27,0.08);`;
   el.textContent = msg;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
+  setTimeout(() => el.remove(), 3200);
 }

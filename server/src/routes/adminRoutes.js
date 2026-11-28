@@ -13,6 +13,8 @@ import {
   handleBulkImportInventory,
   handleCreateProduct,
   handleUpdateProduct,
+  handleUpdateSellingMode,
+  handleBulkUpdateSellingMode,
   handleArchiveProduct,
   handleDeleteProduct,
   handleGetAdminProducts,
@@ -128,6 +130,10 @@ const createProductSchema = {
     isNew: z.boolean().optional(),
     initialStock: z.number().int().min(0).optional(),
     lowStockThreshold: z.number().int().min(0).optional(),
+    sellingMode: z.enum(['regular', 'stockout', 'coming_soon', 'preorder']).optional(),
+    comingSoonLaunchDate: z.string().optional().nullable(),
+    preorderClosingDate: z.string().optional().nullable(),
+    preorderDispatchWindow: z.string().trim().optional().nullable(),
   }),
 };
 
@@ -162,6 +168,15 @@ const updateProductSchema = {
     isFeatured: z.boolean().optional(),
     isBestseller: z.boolean().optional(),
     isNew: z.boolean().optional(),
+    sellingMode: z.enum(['regular', 'stockout', 'coming_soon', 'preorder']).optional(),
+    comingSoonLaunchDate: z.string().optional().nullable(),
+    preorderClosingDate: z.string().optional().nullable(),
+    preorderDispatchWindow: z.string().trim().optional().nullable(),
+    variantSettings: z.array(z.object({
+      variantId: z.string().uuid(),
+      preorderEnabled: z.boolean().optional(),
+      preorderLimit: z.number().int().min(0).nullable().optional(),
+    })).optional(),
   }),
 };
 
@@ -247,6 +262,8 @@ router.delete('/categories/:id', handleDeleteCategory);
 router.get('/products', handleGetAdminProducts);
 router.post('/products', validate(createProductSchema), handleCreateProduct);
 router.patch('/products/:id', validate(updateProductSchema), handleUpdateProduct);
+router.patch('/products/:id/selling-mode', handleUpdateSellingMode);
+router.post('/products/bulk-selling-mode', handleBulkUpdateSellingMode);
 router.post('/products/:id/archive', handleArchiveProduct);
 router.delete('/products/:id', handleDeleteProduct);
 router.post('/upload-image', handleUploadImage);

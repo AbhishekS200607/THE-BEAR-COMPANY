@@ -8,10 +8,10 @@ export async function renderPromotions(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('promotions')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Promotions</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div style="padding:40px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-subtle);">
+        <span style="font-size:36px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('promotions')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Error Loading Promotions</p>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="promo-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -33,17 +33,17 @@ export async function renderPromotions(container) {
       <div class="card" style="padding:20px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div>
-            <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;">Top Announcement Bar</p>
-            <p style="font-size:11px;color:#71717a;">Rotating ticker rendered above the main storefront navigation.</p>
+            <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--text-main);">Top Announcement Bar</p>
+            <p style="font-size:11px;color:var(--text-secondary);">Rotating ticker rendered above the main storefront navigation.</p>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#a1a1aa;cursor:pointer;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
             <input type="checkbox" id="announcement-enabled" ${promotions.announcement_bar?.enabled ? 'checked' : ''} />
             <span>Enable Bar</span>
           </label>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <label style="font-size:11px;color:#71717a;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Announcement Messages (One per line)</label>
+          <label style="font-size:11px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Announcement Messages (One per line)</label>
           <textarea id="announcement-text" class="admin-input" rows="3" placeholder="Enter rotating announcement lines...">${(promotions.announcement_bar?.messages || [
             'STANDARD COURIER SHIPPING (DTDC & PARTNERS) — CONFIRMED ON WHATSAPP',
             'USE CODE BEAR10 FOR 10% OFF YOUR FIRST DROP',
@@ -55,17 +55,17 @@ export async function renderPromotions(container) {
       <!-- 2. Hero Campaign Banner -->
       <div class="card" style="padding:20px;">
         <div style="margin-bottom:14px;">
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;">Homepage Hero Campaign Banner</p>
-          <p style="font-size:11px;color:#71717a;">Primary headline and subtext displayed in the storefront hero stage.</p>
+          <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--text-main);">Homepage Hero Campaign Banner</p>
+          <p style="font-size:11px;color:var(--text-secondary);">Primary headline and subtext displayed in the storefront hero stage.</p>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">BEAR Hero Tagline</label>
+            <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">BEAR Hero Tagline</label>
             <input id="hero-bear-title" type="text" class="admin-input" value="${promotions.hero_banner?.bear_title || 'BUILT FOR MORE.'}" />
           </div>
           <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">SOW Hero Tagline</label>
+            <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">SOW Hero Tagline</label>
             <input id="hero-sow-title" type="text" class="admin-input" value="${promotions.hero_banner?.sow_title || 'GOOD THINGS TAKE REPS.'}" />
           </div>
         </div>
@@ -75,17 +75,17 @@ export async function renderPromotions(container) {
       <div class="card" style="padding:20px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div>
-            <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;">Promotional Restock / VIP Popup</p>
-            <p style="font-size:11px;color:#71717a;">Modal prompt for new visitors on first session entry.</p>
+            <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--text-main);">Promotional Restock / VIP Popup</p>
+            <p style="font-size:11px;color:var(--text-secondary);">Modal prompt for new visitors on first session entry.</p>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#a1a1aa;cursor:pointer;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
             <input type="checkbox" id="popup-enabled" ${promotions.popup?.enabled ? 'checked' : ''} />
             <span>Enable Popup</span>
           </label>
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Popup Promo Offer</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Popup Promo Offer</label>
           <input id="popup-text" type="text" class="admin-input" value="${promotions.popup?.text || 'Unlock ₹500 off on your first order. Use code WELCOME500 at checkout.'}" />
         </div>
       </div>

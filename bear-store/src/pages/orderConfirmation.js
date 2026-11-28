@@ -118,22 +118,31 @@ export async function render(container, orderData = null) {
   }
 
   const serverStatus = String(order.status || 'pending_whatsapp').toLowerCase();
+  const isPreorderOrder = Boolean(order.isPreorder || order.orderType === 'preorder');
   const isServerConfirmed = ['confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'].includes(serverStatus);
   const isCancelled = serverStatus === 'cancelled' || serverStatus === 'expired';
 
   const statusBadgeLabel = isCancelled
     ? 'CANCELLED / EXPIRED'
-    : (isServerConfirmed ? 'ORDER CONFIRMED' : 'RESERVED — AWAITING STORE CONFIRMATION');
+    : isServerConfirmed
+    ? 'ORDER CONFIRMED'
+    : isPreorderOrder
+    ? 'PREORDER REQUEST RECEIVED · AWAITING STORE CONFIRMATION'
+    : 'RESERVED — AWAITING STORE CONFIRMATION';
   const statusHeadline = isCancelled
     ? 'This Reservation Was Cancelled.'
-    : (isServerConfirmed
-        ? (isSow ? 'Your SOW Drop Is Confirmed.' : 'Your Drop Is Confirmed.')
-        : (isSow ? 'Your SOW Drop Is Reserved.' : 'Your Drop Is Reserved.'));
+    : isServerConfirmed
+    ? (isSow ? 'Your SOW Drop Is Confirmed.' : 'Your Drop Is Confirmed.')
+    : isPreorderOrder
+    ? (isSow ? 'Your SOW Preorder Is Requested.' : 'Your Preorder Request Is Received.')
+    : (isSow ? 'Your SOW Drop Is Reserved.' : 'Your Drop Is Reserved.');
   const statusSubcopy = isCancelled
     ? 'Stock for this reservation has been released. You can place a new order anytime.'
-    : (isServerConfirmed
-        ? 'Our store team has verified your order and queued it for dispatch.'
-        : 'Your stock is reserved. Our store team will update your status to Confirmed once your WhatsApp order message is verified.');
+    : isServerConfirmed
+    ? 'Our store team has verified your order and queued it for dispatch.'
+    : isPreorderOrder
+    ? 'Preorder request received · Awaiting store confirmation. Dispatch timing will be confirmed on WhatsApp.'
+    : 'Your stock is reserved. Our store team will update your status to Confirmed once your WhatsApp order message is verified.';
 
   const total    = order.grandTotal ?? order.items.reduce((s, i) => s + i.price * i.qty, 0);
   const discount  = order.discount || 0;

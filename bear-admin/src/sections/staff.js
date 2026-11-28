@@ -8,10 +8,10 @@ export async function renderStaff(container) {
 
   if (_error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('staff')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Staff & Audit Logs</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div style="padding:40px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-subtle);">
+        <span style="font-size:36px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('staff')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Error Loading Staff & Audit Logs</p>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:20px;">${_error}</p>
         <button id="staff-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
@@ -43,23 +43,23 @@ export async function renderStaff(container) {
         </thead>
         <tbody>
           ${staff.length === 0 ? `
-            <tr><td colspan="6" style="text-align:center;color:#52525b;padding:32px;">No admin profiles found.</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:32px;">No admin profiles found.</td></tr>
           ` : staff.map(s => `
             <tr>
               <td>
-                <p style="color:#e4e4e7;font-weight:600;">${s.name}</p>
-                <p style="font-size:11px;color:#52525b;font-family:'Space Grotesk',sans-serif;">ID: ${s.id.slice(0, 8)}...</p>
+                <p style="color:var(--text-main);font-weight:600;">${s.name}</p>
+                <p style="font-size:11px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;">ID: ${s.id.slice(0, 8)}...</p>
               </td>
-              <td style="font-size:12px;color:#a1a1aa;font-family:'Space Grotesk',sans-serif;">${s.email}</td>
+              <td style="font-size:12px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;">${s.email}</td>
               <td>
                 <span class="badge ${s.role === 'Super Admin' ? 'badge-amber' : 'badge-blue'}">${s.role}</span>
-                <p style="font-size:11px;color:#52525b;margin-top:2px;">${s.permissions}</p>
+                <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">${s.permissions}</p>
               </td>
               <td><span class="badge badge-green">ACTIVE</span></td>
-              <td style="font-size:12px;color:#71717a;">${s.lastActive}</td>
+              <td style="font-size:12px;color:var(--text-secondary);">${s.lastActive}</td>
               <td style="text-align:right;">
                 ${s.role === 'Super Admin' ? `
-                  <span style="font-size:10px;color:#52525b;text-transform:uppercase;font-family:'Space Grotesk',sans-serif;">Protected</span>
+                  <span style="font-size:10px;color:var(--text-secondary);text-transform:uppercase;font-family:'Space Grotesk',sans-serif;">Protected</span>
                 ` : `
                   <button class="admin-btn danger revoke-staff-btn" data-id="${s.id}" data-name="${s.name}" data-email="${s.email}" style="padding:4px 8px;font-size:11px;">
                     Revoke Access
@@ -93,14 +93,14 @@ export async function renderStaff(container) {
         </thead>
         <tbody>
           ${logs.length === 0 ? `
-            <tr><td colspan="5" style="text-align:center;color:#52525b;padding:32px;">No audit logs recorded yet.</td></tr>
+            <tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:32px;">No audit logs recorded yet.</td></tr>
           ` : logs.map(l => `
             <tr>
-              <td style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:#71717a;">${l.timestamp}</td>
-              <td style="font-size:12px;color:#e4e4e7;font-weight:500;">${l.user}</td>
+              <td style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:var(--text-secondary);">${l.timestamp}</td>
+              <td style="font-size:12px;color:var(--text-main);font-weight:500;">${l.user}</td>
               <td><span class="badge badge-bear">${l.action}</span></td>
-              <td style="font-size:12px;color:#d4d4d8;">${l.target}</td>
-              <td style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:#52525b;">${l.ip}</td>
+              <td style="font-size:12px;color:var(--text-main);">${l.target}</td>
+              <td style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:var(--text-secondary);">${l.ip}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -111,18 +111,18 @@ export async function renderStaff(container) {
   container.querySelector('#add-staff-btn')?.addEventListener('click', () => {
     const modalHtml = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">Invite Staff Member</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--text-main);">Invite Staff Member</p>
         <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
       </div>
 
       <form id="invite-form" style="display:flex;flex-direction:column;gap:14px;">
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Email Address</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Email Address</label>
           <input id="inv-email" type="email" class="admin-input" placeholder="colleague@bear.in" required />
         </div>
 
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Administrative Role</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:4px;text-transform:uppercase;">Administrative Role</label>
           <select id="inv-role" class="admin-select">
             <option value="admin">Admin (Catalog, Inventory, Fulfillment)</option>
             <option value="super_admin">Super Admin (Full System Access)</option>

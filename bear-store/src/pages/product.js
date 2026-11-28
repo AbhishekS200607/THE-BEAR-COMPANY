@@ -77,14 +77,30 @@ export async function render(container, slug) {
     : null;
 
   let selectedColour = matchedInitialColour || product.colours[0]?.name || 'Standard';
-  let selectedSize = product.sizes.find((s) => s.available)?.size || product.sizes[0]?.size || 'M';
+  const initialColourVariants = (product.variants || []).filter(
+    (v) => !v.colour || v.colour.toLowerCase() === String(selectedColour || '').toLowerCase()
+  );
+  let selectedSize =
+    initialColourVariants.find((v) => v.available)?.size ||
+    product.sizes.find((s) => s.available)?.size ||
+    product.sizes[0]?.size ||
+    'M';
   let quantity = 1;
   let activeImageIndex = 0;
 
-  const isComingSoon = Boolean(
-    product.isComingSoon ||
-      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
+  const isComingSoon = Boolean(product.isComingSoon || product.sellingMode === 'coming_soon' || product.effectiveStatus === 'coming_soon');
+  const isPreorder = Boolean(product.isPreorder || product.sellingMode === 'preorder' || product.effectiveStatus === 'preorder');
+  const isStockout = Boolean(
+    product.isStockout ||
+      product.sellingMode === 'stockout' ||
+      product.effectiveStatus === 'stockout' ||
+      (!isComingSoon &&
+        !isPreorder &&
+        Array.isArray(product.variants) &&
+        product.variants.length > 0 &&
+        product.variants.every((v) => !v.available))
   );
+  const canOrder = !isComingSoon && !isStockout;
 
   function getImagesForColour(colourName) {
     const byColour = product.imagesByColour?.[colourName];
@@ -216,10 +232,22 @@ export async function render(container, slug) {
             <div class="absolute top-4 left-4 flex flex-col gap-1.5 pointer-events-none">
               ${isComingSoon ? `
                 <span class="px-3 py-1 rounded-full bg-zinc-950 text-white text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
+                  Coming Soon
+                </span>
+                ${product.comingSoonLaunchDate ? `
+                <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
+                  Launches ${product.comingSoonLaunchDate}
+                </span>` : ''}
+              ` : isPreorder ? `
+                <span class="px-3 py-1 rounded-full bg-zinc-950 text-white text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
                   Preorder
                 </span>
                 <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
-                  Design mockup shown
+                  ${product.preorderDispatchWindow || 'Dispatch timing confirmed on WhatsApp'}
+                </span>
+              ` : isStockout ? `
+                <span class="px-3 py-1 rounded-full bg-zinc-200 text-zinc-800 text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
+                  Out of stock
                 </span>
               ` : `
                 <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[10px] font-bold font-headline text-zinc-950 uppercase tracking-wider shadow-xs">
@@ -330,7 +358,12 @@ export async function render(container, slug) {
               ${product.sizes
                 .map(
                   (s) => {
-                  const isEffAvail = isComingSoon || s.available;
+                  const colourVariant = (product.variants || []).find(
+                    (v) => v.size === s.size && (!v.colour || v.colour.toLowerCase() === String(selectedColour || '').toLowerCase())
+                  );
+                  const isEffAvail = isComingSoon || isStockout
+                    ? false
+                    : Boolean(colourVariant ? colourVariant.available : s.available);
                   return `
                   <button class="pdp-size-btn h-12 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center border font-headline ${
                     !isEffAvail
@@ -338,9 +371,9 @@ export async function render(container, slug) {
                       : s.size === selectedSize
                       ? 'bg-black text-white border-black shadow-sm'
                       : 'bg-white hover:border-zinc-400 text-zinc-900 border-zinc-200'
-                  }" data-size="${s.size}" data-available="${isEffAvail ? 'true' : 'false'}" type="button" title="${!isEffAvail ? 'Sold out - Click to get notified' : ''}">
+                  }" data-size="${s.size}" data-available="${isEffAvail ? 'true' : 'false'}" type="button" title="${!isEffAvail ? (isComingSoon ? 'Coming Soon' : 'Sold out - Click to get notified') : ''}">
                     <span>${s.size}</span>
-                    ${!isEffAvail ? '<span class="text-[8px] no-underline">Notify</span>' : ''}
+                    ${!isEffAvail ? `<span class="text-[8px] no-underline">${isComingSoon ? 'Soon' : isPreorder ? 'Closed' : 'Notify'}</span>` : ''}
                   </button>
                 `;
                 }
@@ -352,23 +385,31 @@ export async function render(container, slug) {
           <!-- Quantity & Add to Bag / Preorder -->
           ${isComingSoon ? `
             <div class="mb-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
-              <strong class="text-zinc-950 uppercase font-headline">Preorder</strong> — Design mockup shown. Select your size and place your preorder now.
+              <strong class="text-zinc-950 uppercase font-headline">Coming Soon</strong>${product.comingSoonLaunchDate ? ` · Launches ${product.comingSoonLaunchDate}` : ''} — Ordering is not open yet.
+            </div>
+          ` : isPreorder ? `
+            <div class="mb-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
+              <strong class="text-zinc-950 uppercase font-headline">Preorder</strong>${product.preorderClosingDate ? ` · Closes ${product.preorderClosingDate}` : ''} — ${product.preorderDispatchWindow || 'Dispatch timing will be confirmed on WhatsApp.'}
+            </div>
+          ` : isStockout ? `
+            <div class="mb-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
+              <strong class="text-zinc-950 uppercase font-headline">Out of stock</strong> — This item is currently unavailable.
             </div>
           ` : ''}
           <div class="flex items-center gap-3 mb-8" id="pdp-cta-block">
             <div class="flex items-center border border-zinc-200 rounded-full bg-zinc-50 px-2 py-1">
-              <button id="qty-minus-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer" type="button" aria-label="Decrease quantity">
+              <button id="qty-minus-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer" type="button" aria-label="Decrease quantity" ${!canOrder ? 'disabled' : ''}>
                 <span class="material-symbols-outlined text-[16px]">remove</span>
               </button>
               <span id="qty-display" class="w-8 text-center text-xs font-bold font-headline" aria-live="polite">1</span>
-              <button id="qty-plus-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer" type="button" aria-label="Increase quantity">
+              <button id="qty-plus-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer" type="button" aria-label="Increase quantity" ${!canOrder ? 'disabled' : ''}>
                 <span class="material-symbols-outlined text-[16px]">add</span>
               </button>
             </div>
 
-            <button id="pdp-add-to-bag-btn" class="flex-1 py-4 px-6 rounded-full bg-black text-white hover:bg-zinc-800 active:scale-[0.99] cursor-pointer shadow-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 font-headline" type="button">
+            <button id="pdp-add-to-bag-btn" class="flex-1 py-4 px-6 rounded-full ${canOrder ? 'bg-black text-white hover:bg-zinc-800 active:scale-[0.99] cursor-pointer shadow-lg' : 'bg-zinc-200 text-zinc-500 cursor-not-allowed'} text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 font-headline" type="button" ${!canOrder ? 'disabled' : ''}>
               <span class="material-symbols-outlined text-[18px]">shopping_bag</span>
-              <span>${isComingSoon ? 'PREORDER' : 'ADD TO BAG'}</span>
+              <span>${isComingSoon ? 'COMING SOON' : isStockout ? 'OUT OF STOCK' : isPreorder ? 'REQUEST PREORDER' : 'ADD TO BAG'}</span>
             </button>
           </div>
 
@@ -520,8 +561,8 @@ export async function render(container, slug) {
           <p class="text-[11px] text-zinc-500">${formatCurrency(product.price)} • Size: <strong class="text-zinc-900" id="sticky-size-display">${selectedSize}</strong></p>
         </div>
       </div>
-      <button id="sticky-add-btn" class="py-2.5 px-6 rounded-full bg-black text-white text-xs font-bold uppercase tracking-wider shadow-md hover:bg-zinc-800 active:scale-95 transition-all shrink-0 font-headline cursor-pointer">
-        ${isComingSoon ? 'Preorder' : 'Add to Bag'}
+      <button id="sticky-add-btn" class="py-2.5 px-6 rounded-full ${canOrder ? 'bg-black text-white hover:bg-zinc-800 active:scale-95 cursor-pointer shadow-md' : 'bg-zinc-200 text-zinc-500 cursor-not-allowed'} text-xs font-bold uppercase tracking-wider transition-all shrink-0 font-headline" ${!canOrder ? 'disabled' : ''}>
+        ${isComingSoon ? 'Coming Soon' : isStockout ? 'Out of stock' : isPreorder ? 'Request Preorder' : 'Add to Bag'}
       </button>
     </div>
   `;
@@ -644,15 +685,15 @@ export async function render(container, slug) {
     page.querySelectorAll('.pdp-size-btn').forEach((btn) => {
       const sizeVal = btn.dataset.size;
       const match = colourVariants.find((v) => v.size === sizeVal);
-      const isAvail = isComingSoon ? true : (match ? match.available : true);
+      const isAvail = isComingSoon || isStockout ? false : (match ? Boolean(match.available) : false);
       btn.dataset.available = isAvail ? 'true' : 'false';
       if (!isAvail) {
         btn.className = 'pdp-size-btn h-12 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center border font-headline opacity-40 line-through bg-zinc-100 text-zinc-400 border-zinc-200 cursor-pointer';
-        btn.title = 'Sold out - Click to get notified';
+        btn.title = isComingSoon ? 'Coming Soon' : 'Sold out - Click to get notified';
         if (!btn.querySelector('.notify-badge')) {
           const badge = document.createElement('span');
           badge.className = 'text-[8px] no-underline notify-badge';
-          badge.textContent = isComingSoon ? 'Preorder' : 'Sold Out';
+          badge.textContent = isComingSoon ? 'Soon' : isPreorder ? 'Closed' : 'Sold Out';
           btn.appendChild(badge);
         }
       } else {
@@ -752,6 +793,7 @@ export async function render(container, slug) {
 
   // Add to Bag / Preorder CTA with Parabolic Fly-to-Cart
   const handleAdd = (e) => {
+    if (!canOrder) return;
     const triggerEl = e?.currentTarget;
     const rect = triggerEl?.getBoundingClientRect();
     const isVisible = rect && rect.top >= 0 && rect.bottom <= window.innerHeight;
@@ -762,7 +804,7 @@ export async function render(container, slug) {
     // Launch fly-to-cart particle
     flyToCart(effectiveTrigger, productImages[0]);
     addItem(product, selectedColour, selectedSize, quantity);
-    showToast(`Added ${isComingSoon ? 'preorder ' : ''}${quantity}× ${product.name} (${selectedColour} / ${selectedSize}) to bag`, 'success');
+    showToast(`Added ${isPreorder ? 'preorder ' : ''}${quantity}× ${product.name} (${selectedColour} / ${selectedSize}) to bag`, 'success');
   };
 
   page.querySelector('#pdp-add-to-bag-btn')?.addEventListener('click', handleAdd);

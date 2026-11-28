@@ -77,7 +77,17 @@ export async function createOrder({
 
   if (error) {
     const err = new Error(error.message);
-    err.statusCode = error.message.includes('Insufficient stock') ? 409 : 400;
+    const msg = error.message || '';
+    err.statusCode = (
+      msg.includes('Insufficient stock') ||
+      msg.includes('Preorder limit reached') ||
+      msg.includes('Preorder is disabled') ||
+      msg.includes('currently out of stock') ||
+      msg.includes('Coming Soon') ||
+      msg.includes('Preorder window has closed') ||
+      msg.includes('inactive or archived') ||
+      msg.includes('Mixed regular and preorder')
+    ) ? 409 : 400;
     err.isPublic = true;
     throw err;
   }
@@ -89,6 +99,7 @@ export async function createOrder({
       id,
       order_number,
       status,
+      order_type,
       customer_name,
       customer_email,
       customer_phone,
@@ -107,7 +118,8 @@ export async function createOrder({
         size,
         quantity,
         unit_price_paise,
-        total_price_paise
+        total_price_paise,
+        fulfillment_type
       )
     `)
     .eq('id', orderId)
@@ -143,6 +155,8 @@ export async function createOrder({
       id: order.id,
       orderNumber: order.order_number,
       status: order.status,
+      orderType: order.order_type || 'regular',
+      isPreorder: order.order_type === 'preorder',
       guestActionToken,
       customerName: order.customer_name,
       customerEmail: order.customer_email || customerEmail || null,

@@ -5,8 +5,9 @@ import { env } from '../config/env.js';
  * Uses single backend environment variable env.WHATSAPP_BUSINESS_NUMBER
  */
 export function generateWhatsAppHandoff(order) {
+  const isPreorder = order.order_type === 'preorder' || (order.items || []).some((i) => i.fulfillment_type === 'preorder');
   const lines = [
-    `*NEW ORDER RESERVATION — BEAR.*`,
+    isPreorder ? `*NEW PREORDER REQUEST — BEAR.*` : `*NEW ORDER RESERVATION — BEAR.*`,
     `Order Reference: ${order.order_number}`,
     ``,
     `*Customer Details:*`,
@@ -19,7 +20,7 @@ export function generateWhatsAppHandoff(order) {
     ``,
     `*Items:*`,
     ...(order.items || []).map(
-      (item) => `• ${item.product_name} (${item.size} / ${item.colour_name}) × ${item.quantity}`
+      (item) => `• ${item.product_name} (${item.size} / ${item.colour_name}) × ${item.quantity}${item.fulfillment_type === 'preorder' ? ' [PREORDER]' : ''}`
     ),
     ``,
     `*Total Due:* ₹${((order.total_paise || 0) / 100).toLocaleString('en-IN')}`,

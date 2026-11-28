@@ -1,9 +1,9 @@
 import { supabaseAdmin } from '../config/supabase.js';
 
-// In-Memory Catalog Cache for sub-millisecond responses
+// In-Memory Catalog Cache for fast responses (kept short so selling-mode changes propagate immediately)
 const catalogCache = new Map();
-const CATALOG_CACHE_TTL_MS = 30 * 1000; // 30 seconds
-const PRODUCT_SLUG_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+const CATALOG_CACHE_TTL_MS = 5 * 1000; // 5 seconds
+const PRODUCT_SLUG_CACHE_TTL_MS = 5 * 1000; // 5 seconds
 
 export function clearProductCatalogCache() {
   catalogCache.clear();
@@ -34,6 +34,11 @@ export async function getProducts({ mode, category, search, limit = 50 }) {
       is_featured,
       is_bestseller,
       is_new,
+      is_active,
+      selling_mode,
+      coming_soon_launch_date,
+      preorder_closing_date,
+      preorder_dispatch_window,
       created_at,
       product_images (
         id,
@@ -49,6 +54,9 @@ export async function getProducts({ mode, category, search, limit = 50 }) {
         colour_hex,
         size,
         price_override_paise,
+        preorder_enabled,
+        preorder_limit,
+        preorder_reserved,
         inventory (
           quantity_available,
           quantity_reserved
@@ -131,6 +139,11 @@ export async function getProductBySlug(slugOrId) {
       is_featured,
       is_bestseller,
       is_new,
+      is_active,
+      selling_mode,
+      coming_soon_launch_date,
+      preorder_closing_date,
+      preorder_dispatch_window,
       created_at,
       product_images (
         id,
@@ -146,6 +159,9 @@ export async function getProductBySlug(slugOrId) {
         colour_hex,
         size,
         price_override_paise,
+        preorder_enabled,
+        preorder_limit,
+        preorder_reserved,
         inventory (
           quantity_available,
           quantity_reserved
@@ -229,20 +245,55 @@ function formatProductResponse(p) {
     primaryImageByColour[c.name] = urls[0] || images[0] || '';
   }
 
-  // Extract all variants with stock status
+  const sellingMode = p.selling_mode || 'regular';
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const preorderClosed = Boolean(p.preorder_closing_date && p.preorder_closing_date < todayStr);
+
+  // Extract all variants with selling-mode-aware availability
   const variants = (p.product_variants || []).map((v) => {
     const inv = v.inventory && v.inventory[0] ? v.inventory[0] : v.inventory;
-    const availableUnreserved = inv ? inv.quantity_available - inv.quantity_reserved : 0;
+    const availableUnreserved = inv ? Math.max(0, inv.quantity_available - inv.quantity_reserved) : 0;
+    const preorderEnabled = v.preorder_enabled !== false;
+    const preorderLimit = typeof v.preorder_limit === 'number' ? v.preorder_limit : null;
+    const preorderReserved = Number(v.preorder_reserved || 0);
+    const preorderRemaining = preorderLimit !== null ? Math.max(0, preorderLimit - preorderReserved) : null;
+
+    let available = false;
+    if (p.is_active) {
+      if (sellingMode === 'regular') {
+        available = availableUnreserved > 0;
+      } else if (sellingMode === 'preorder') {
+        available = !preorderClosed && preorderEnabled && (preorderRemaining === null || preorderRemaining > 0);
+      }
+    }
+
     return {
       variantId: v.id,
       sku: v.sku,
       size: v.size,
       colour: v.colour_name,
-      available: availableUnreserved > 0,
+      availableStock: availableUnreserved,
+      preorderEnabled,
+      preorderLimit,
+      preorderReserved,
+      preorderRemaining,
+      available,
     };
   });
 
-  const isComingSoon = variants.length > 0 && variants.every((v) => !v.available);
+  const hasAvailableVariant = variants.some((v) => v.available);
+  const isComingSoon = sellingMode === 'coming_soon';
+  const isPreorder = sellingMode === 'preorder';
+  const isStockout = sellingMode === 'stockout' || (sellingMode === 'regular' && !hasAvailableVariant);
+  const effectiveStatus = !p.is_active
+    ? 'archived'
+    : isComingSoon
+      ? 'coming_soon'
+      : isPreorder
+        ? 'preorder'
+        : isStockout
+          ? 'stockout'
+          : 'in_stock';
 
   // Deduplicate sizes — one entry per unique size (S, M, L, XL, XXL) in canonical order
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
@@ -297,7 +348,14 @@ function formatProductResponse(p) {
     images,
     imagesByColour,
     primaryImageByColour,
+    sellingMode,
+    effectiveStatus,
     isComingSoon,
+    isPreorder,
+    isStockout,
+    comingSoonLaunchDate: p.coming_soon_launch_date || null,
+    preorderClosingDate: p.preorder_closing_date || null,
+    preorderDispatchWindow: p.preorder_dispatch_window || null,
     colours: coloursList,
     sizes,
     variants,

@@ -2,6 +2,7 @@ import { isInWishlist, toggleWishlist } from '../state/store.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { showToast } from './toast.js';
 import { addItem } from '../services/cartService.js';
+import { getProductBySlug } from '../services/productService.js';
 import { animateHeart, cartAddFeedback, flyToCart } from '../utils/animations.js';
 import { buildResponsiveImageAttrs } from '../utils/imageUrl.js';
 
@@ -31,45 +32,67 @@ function makePlaceholderSVG(name, mode = 'bear') {
  * Global Quick-Add Bottom Sheet / Modal
  * Opens a responsive slide-up sheet anchored to the screen — NEVER overflows inside the card
  */
-export function openQuickAddSheet(product) {
+export async function openQuickAddSheet(initialProduct) {
   const existingSheet = document.getElementById('quick-add-sheet-root');
   if (existingSheet) existingSheet.remove();
+
+  let product = initialProduct;
+  if (initialProduct?.slug || initialProduct?.id) {
+    try {
+      const fresh = await getProductBySlug(initialProduct.slug || initialProduct.id, { forceRefresh: true });
+      if (fresh) product = fresh;
+    } catch { /* fall back to card product */ }
+  }
 
   const root = document.createElement('div');
   root.id = 'quick-add-sheet-root';
   root.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs transition-opacity duration-200';
 
-  const isPreorder = Boolean(
-    product.isComingSoon ||
-      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
-  );
+  // Trust server effectiveStatus; fall back to individual flags only if status absent
+  const _serverStatus = product.effectiveStatus || null;
+  const isComingSoon = _serverStatus ? _serverStatus === 'coming_soon' : Boolean(product.isComingSoon || product.sellingMode === 'coming_soon');
+  const isStockout = _serverStatus ? _serverStatus === 'stockout' : Boolean(product.isStockout || product.sellingMode === 'stockout');
+  const isPreorder = _serverStatus ? _serverStatus === 'preorder' : Boolean(product.isPreorder || product.sellingMode === 'preorder');
+  if (isComingSoon || isStockout) {
+    showToast(isComingSoon ? `"${product.name}" is Coming Soon.` : `"${product.name}" is currently out of stock.`, 'info');
+    return;
+  }
 
-  // Deduplicate sizes defensively
-  const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
-  const sizeMap = new Map();
-  (product.sizes || []).forEach((s) => {
-    const sizeName = typeof s === 'string' ? s : s?.size;
-    if (!sizeName) return;
-    const isAvail = isPreorder ? true : (s.available !== undefined ? Boolean(s.available) : true);
-    if (!sizeMap.has(sizeName)) {
-      sizeMap.set(sizeName, { size: sizeName, available: isAvail });
-    } else if (isAvail) {
-      sizeMap.get(sizeName).available = true;
-    }
-  });
-  const displaySizes = sizeMap.size > 0
-    ? Array.from(sizeMap.values()).sort((a, b) => {
-        const idxA = SIZE_ORDER.indexOf(a.size);
-        const idxB = SIZE_ORDER.indexOf(b.size);
-        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return a.size.localeCompare(b.size);
-      })
-    : product.sizes || [];
-
-  let selectedSize = displaySizes.find((s) => s.available)?.size || displaySizes[0]?.size || 'M';
   let selectedColour = product.colours[0]?.name || 'Standard';
+
+  // Compute exact (colour, size) availability from variants when present
+  const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+  function getSizesForColour(colourName) {
+    const sizeMap = new Map();
+    const variantsList = Array.isArray(product.variants) ? product.variants : [];
+    const colourVariants = variantsList.filter(
+      (v) => !v.colour || v.colour.toLowerCase() === String(colourName || '').toLowerCase()
+    );
+    const source = colourVariants.length > 0 ? colourVariants : (product.sizes || []);
+    source.forEach((s) => {
+      const sizeName = typeof s === 'string' ? s : s?.size;
+      if (!sizeName) return;
+      const isAvail = s.available !== undefined ? Boolean(s.available) : true;
+      if (!sizeMap.has(sizeName)) {
+        sizeMap.set(sizeName, { size: sizeName, available: isAvail });
+      } else if (isAvail) {
+        sizeMap.get(sizeName).available = true;
+      }
+    });
+    return sizeMap.size > 0
+      ? Array.from(sizeMap.values()).sort((a, b) => {
+          const idxA = SIZE_ORDER.indexOf(a.size);
+          const idxB = SIZE_ORDER.indexOf(b.size);
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+          return a.size.localeCompare(b.size);
+        })
+      : product.sizes || [];
+  }
+
+  let displaySizes = getSizesForColour(selectedColour);
+  let selectedSize = displaySizes.find((s) => s.available)?.size || displaySizes[0]?.size || 'M';
   const hasRealImage = product.images && product.images[0] && (product.images[0].startsWith('http') || product.images[0].startsWith('/'));
   const firstImage = hasRealImage ? product.images[0] : null;
   const imgAttrs = firstImage
@@ -162,7 +185,7 @@ export function openQuickAddSheet(product) {
       <button id="qa-submit-btn" class="w-full py-3.5 rounded-full ${
         isSow ? 'bg-[#80534C]' : 'bg-black'
       } text-white font-headline text-xs uppercase font-bold tracking-wider hover:opacity-90 active:scale-[0.99] transition-all shadow-md mt-1 cursor-pointer">
-        ${isPreorder ? 'Preorder' : 'Add to Bag'} • ₹${product.price.toLocaleString('en-IN')}
+        ${isPreorder ? 'Request Preorder' : 'Add to Bag'} • ₹${product.price.toLocaleString('en-IN')}
       </button>
     </div>
   `;
@@ -185,7 +208,35 @@ export function openQuickAddSheet(product) {
     if (e.target === root) close();
   });
 
-  // Colour Selection Handler
+  // Colour Selection Handler — updates per-colour size availability
+  function refreshQuickAddSizes() {
+    displaySizes = getSizesForColour(selectedColour);
+    if (!displaySizes.some((s) => s.size === selectedSize && s.available)) {
+      selectedSize = displaySizes.find((s) => s.available)?.size || displaySizes[0]?.size || 'M';
+    }
+    root.querySelectorAll('.qa-size-btn').forEach((btn) => {
+      const match = displaySizes.find((s) => s.size === btn.dataset.size);
+      const isAvail = match ? Boolean(match.available) : false;
+      btn.disabled = !isAvail;
+      btn.className = `qa-size-btn h-11 rounded-lg border font-headline text-xs font-bold transition-all ${
+        !isAvail
+          ? 'border-zinc-100 bg-zinc-50 text-zinc-300 cursor-not-allowed line-through'
+          : btn.dataset.size === selectedSize
+          ? isSow
+            ? 'border-[#80534C] bg-[#80534C] text-white shadow-sm cursor-pointer'
+            : 'border-black bg-black text-white shadow-sm cursor-pointer'
+          : 'border-zinc-200 bg-white text-zinc-800 hover:border-black cursor-pointer'
+      }`;
+    });
+    const submitBtn = root.querySelector('#qa-submit-btn');
+    const hasAnyAvail = displaySizes.some((s) => s.available);
+    if (submitBtn) {
+      submitBtn.disabled = !hasAnyAvail;
+      submitBtn.classList.toggle('opacity-50', !hasAnyAvail);
+      submitBtn.classList.toggle('cursor-not-allowed', !hasAnyAvail);
+    }
+  }
+
   root.querySelectorAll('.qa-colour-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedColour = btn.dataset.colour;
@@ -206,12 +257,14 @@ export function openQuickAddSheet(product) {
             : 'border-zinc-200 hover:border-zinc-400'
         }`;
       });
+      refreshQuickAddSizes();
     });
   });
 
   // Size Selection Handler
-  root.querySelectorAll('.qa-size-btn:not([disabled])').forEach((btn) => {
+  root.querySelectorAll('.qa-size-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.disabled) return;
       selectedSize = btn.dataset.size;
       root.querySelectorAll('.qa-size-btn:not([disabled])').forEach((b) => {
         const isMatch = b.dataset.size === selectedSize;
@@ -262,10 +315,27 @@ export function createProductCard(product) {
   const extraColours = (product.colours || []).length - 3;
   let selectedColour = displayColours[0]?.name || 'Standard';
 
-  const isComingSoon = Boolean(
-    product.isComingSoon ||
-      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
-  );
+  // Trust server-supplied effectiveStatus first; only fall back to variant scan if the server
+  // did not supply it (legacy/cached products without the new fields).
+  const serverStatus = product.effectiveStatus || null;
+  const isComingSoon = serverStatus
+    ? serverStatus === 'coming_soon'
+    : Boolean(product.isComingSoon || product.sellingMode === 'coming_soon');
+  const isPreorder = serverStatus
+    ? serverStatus === 'preorder'
+    : Boolean(product.isPreorder || product.sellingMode === 'preorder');
+  const isStockout = serverStatus
+    ? serverStatus === 'stockout'
+    : Boolean(
+        product.isStockout ||
+          product.sellingMode === 'stockout' ||
+          (!isComingSoon &&
+            !isPreorder &&
+            Array.isArray(product.variants) &&
+            product.variants.length > 0 &&
+            product.variants.every((v) => !v.available))
+      );
+  const canOrder = !isComingSoon && !isStockout;
 
   function resolveCardImageForColour(colourName) {
     const byColour =
@@ -315,16 +385,18 @@ export function createProductCard(product) {
 
       <!-- Badges: Top Left (aligned with BEAR monochrome & SOW terracotta/cream UI) -->
       <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 pointer-events-none">
-        ${isComingSoon ? `
+        ${isComingSoon || isPreorder || isStockout ? `
           <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
-            product.mode === 'sow'
+            isStockout
+              ? 'bg-zinc-200/95 text-zinc-700 border-zinc-300'
+              : product.mode === 'sow'
               ? 'bg-[#332923]/90 text-[#FAF7F5] border-[#E8DDD3]/25'
               : 'bg-zinc-950/90 text-white border-white/15'
           }">
-            <span>Preorder</span>
+            <span>${isComingSoon ? 'Coming Soon' : isPreorder ? 'Preorder' : 'Out of stock'}</span>
           </span>
         ` : ''}
-        ${!isComingSoon && isNewArrival ? `
+        ${!isComingSoon && !isPreorder && !isStockout && isNewArrival ? `
           <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
             product.mode === 'sow'
               ? 'bg-[#FAF7F5]/95 text-[#332923] border-[#E8DDD3]'
@@ -383,7 +455,15 @@ export function createProductCard(product) {
         <a href="${productHref}" class="card-product-link no-underline hover:no-underline text-zinc-900 hover:text-black block truncate">${product.name}</a>
       </h2>
 
-      ${isComingSoon ? `<p class="text-[10px] text-zinc-400 font-medium mt-0.5 truncate">Preorder · Design mockup shown</p>` : ''}
+      ${
+        isComingSoon
+          ? `<p class="text-[10px] text-zinc-400 font-medium mt-0.5 truncate">Coming Soon · Design preview</p>`
+          : isPreorder
+          ? `<p class="text-[10px] text-zinc-400 font-medium mt-0.5 truncate">Preorder${product.preorderDispatchWindow ? ` · ${product.preorderDispatchWindow}` : ''}</p>`
+          : isStockout
+          ? `<p class="text-[10px] text-zinc-400 font-medium mt-0.5 truncate">Out of stock</p>`
+          : ''
+      }
 
       <!-- Price Row -->
       <div class="flex items-baseline gap-1.5 mt-1 overflow-hidden">
@@ -406,9 +486,13 @@ export function createProductCard(product) {
 
         <div class="flex items-center justify-between">
           <button class="card-add-btn w-full px-2.5 py-1.5 rounded-full ${
-            product.mode === 'sow' ? 'bg-[#80534C]' : 'bg-black'
-          } text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all shadow-xs cursor-pointer" type="button">
-            ${isComingSoon ? '+ PREORDER' : '+ ADD TO BAG'}
+            !canOrder
+              ? 'bg-zinc-200 text-zinc-500 cursor-not-allowed'
+              : product.mode === 'sow'
+              ? 'bg-[#80534C] text-white hover:opacity-90 active:scale-95 cursor-pointer'
+              : 'bg-black text-white hover:opacity-90 active:scale-95 cursor-pointer'
+          } text-[10px] font-bold uppercase tracking-wider transition-all shadow-xs" type="button" ${!canOrder ? 'disabled' : ''}>
+            ${isComingSoon ? 'COMING SOON' : isStockout ? 'OUT OF STOCK' : isPreorder ? '+ PREORDER' : '+ ADD TO BAG'}
           </button>
         </div>
       </div>
@@ -500,6 +584,7 @@ export function createProductCard(product) {
   addBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!canOrder) return;
     cartAddFeedback(addBtn);
     openQuickAddSheet(product);
   });

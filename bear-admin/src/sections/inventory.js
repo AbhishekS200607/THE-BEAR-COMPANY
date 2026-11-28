@@ -1,250 +1,701 @@
 import * as XLSX from 'xlsx';
-import { getInventory, updateInventory, bulkImportInventory } from '../services/adminService.js';
+import {
+  getInventory,
+  getProducts,
+  updateInventory,
+  bulkImportInventory,
+  updateProductSellingMode,
+  bulkUpdateSellingMode,
+} from '../services/adminService.js';
 import { stockChip, modeBadge, spinner, showToast, openModal } from '../helpers.js';
 import { getIcon } from '../utils/icons.js';
 
-export async function renderInventory(container) {
-  container.innerHTML = spinner();
-  const { inventory, _error } = await getInventory();
+const TABS = [
+  { id: 'all', label: 'All Inventory' },
+  { id: 'in_stock', label: 'In Stock' },
+  { id: 'stockout', label: 'Stockout' },
+  { id: 'coming_soon', label: 'Coming Soon' },
+  { id: 'preorder', label: 'Preorder' },
+];
 
-  if (_error) {
+const MODE_LABELS = {
+  regular: 'Regular Sale',
+  stockout: 'Stockout',
+  coming_soon: 'Coming Soon',
+  preorder: 'Preorder',
+};
+
+function sellingStatusBadge(effectiveStatus) {
+  if (effectiveStatus === 'in_stock') return '<span class="badge badge-green">In Stock</span>';
+  if (effectiveStatus === 'preorder') return '<span class="badge badge-amber">Preorder</span>';
+  if (effectiveStatus === 'coming_soon') return '<span class="badge badge-blue">Coming Soon</span>';
+  return '<span class="badge badge-red">Stockout</span>';
+}
+
+function openPreorderVariantModal(productsToMove, { onConfirm, onCancel }) {
+  const { overlay, close } = openModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+      <div>
+        <h3 style="font-size:17px;font-weight:700;color:var(--text-main);">Select Preorder Variants</h3>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">Choose which colour &amp; size variants can be preordered. Physical stock and reservations are preserved.</p>
+      </div>
+      <button type="button" id="po-modal-close" class="admin-btn" style="padding:4px 10px;">✕</button>
+    </div>
+    <div id="po-modal-error" style="display:none;padding:10px 12px;margin-bottom:12px;border-radius:8px;background:var(--error-bg);color:var(--error-text);font-size:12.5px;font-weight:600;"></div>
+    <div style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px;">
+      ${productsToMove.map((p) => {
+        const variants = p.variants || [];
+        return `
+          <div class="card" style="padding:12px;" data-po-product="${p.id}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div>
+                <p style="font-size:13.5px;font-weight:700;color:var(--text-main);">${p.name}</p>
+                <p style="font-size:11.5px;color:var(--text-secondary);">${variants.length} variant${variants.length === 1 ? '' : 's'} · ${p.totalAvailable ?? 0} physical units</p>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="admin-btn po-select-all" data-pid="${p.id}" style="padding:3px 8px;font-size:11.5px;">Select all</button>
+                <button type="button" class="admin-btn po-clear-all" data-pid="${p.id}" style="padding:3px 8px;font-size:11.5px;">Clear</button>
+              </div>
+            </div>
+            <div class="table-scroll" style="border:1px solid var(--border-subtle);border-radius:6px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:36px;">Allow</th>
+                    <th>Colour</th>
+                    <th>Size</th>
+                    <th>SKU</th>
+                    <th>Physical</th>
+                    <th>Preorder Limit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${variants.map((v) => `
+                    <tr>
+                      <td>
+                        <input type="checkbox" class="po-var-cb" data-pid="${p.id}" data-vid="${v.variantId}" ${v.preorderEnabled !== false ? 'checked' : ''} style="width:15px;height:15px;accent-color:#18181B;cursor:pointer;" />
+                      </td>
+                      <td>${v.colour}</td>
+                      <td style="font-weight:700;">${v.size}</td>
+                      <td style="font-family:monospace;font-size:11.5px;color:var(--text-secondary);">${v.sku}</td>
+                      <td>${v.quantityAvailable ?? 0}</td>
+                      <td>
+                        <input type="number" min="0" class="admin-input po-var-lim" data-vid="${v.variantId}" value="${v.preorderLimit ?? ''}" placeholder="Unlimited" style="width:92px;padding:4px 6px;font-size:12px;" />
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button type="button" id="po-modal-cancel" class="admin-btn">Cancel</button>
+      <button type="button" id="po-modal-confirm" class="admin-btn primary">Confirm Move to Preorder</button>
+    </div>
+  `);
+
+  const cancel = () => {
+    close();
+    if (onCancel) onCancel();
+  };
+
+  overlay.querySelector('#po-modal-close')?.addEventListener('click', cancel);
+  overlay.querySelector('#po-modal-cancel')?.addEventListener('click', cancel);
+
+  overlay.querySelectorAll('.po-select-all').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      overlay.querySelectorAll(`.po-var-cb[data-pid="${btn.dataset.pid}"]`).forEach((cb) => { cb.checked = true; });
+    });
+  });
+  overlay.querySelectorAll('.po-clear-all').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      overlay.querySelectorAll(`.po-var-cb[data-pid="${btn.dataset.pid}"]`).forEach((cb) => { cb.checked = false; });
+    });
+  });
+
+  overlay.querySelector('#po-modal-confirm')?.addEventListener('click', async () => {
+    const errEl = overlay.querySelector('#po-modal-error');
+    const variantSettingsByProduct = {};
+    for (const p of productsToMove) {
+      const cbs = Array.from(overlay.querySelectorAll(`.po-var-cb[data-pid="${p.id}"]`));
+      const settings = cbs.map((cb) => {
+        const vid = cb.dataset.vid;
+        const rawLim = overlay.querySelector(`.po-var-lim[data-vid="${vid}"]`)?.value?.trim();
+        return {
+          variantId: vid,
+          preorderEnabled: cb.checked,
+          preorderLimit: rawLim === '' || rawLim === undefined ? null : parseInt(rawLim, 10),
+        };
+      });
+      if (!settings.some((s) => s.preorderEnabled)) {
+        if (errEl) {
+          errEl.textContent = `Select at least one variant for "${p.name}" before moving to Preorder.`;
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+      variantSettingsByProduct[p.id] = settings;
+    }
+
+    const confirmBtn = overlay.querySelector('#po-modal-confirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Saving…';
+    }
+    try {
+      await onConfirm(variantSettingsByProduct);
+      close();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Could not save preorder variants.';
+        errEl.style.display = 'block';
+      }
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Confirm Move to Preorder';
+      }
+    }
+  });
+}
+
+export async function renderInventory(container, initialTab = 'all') {
+  container.innerHTML = spinner();
+
+  const [prodRes, invRes] = await Promise.all([
+    getProducts(true),
+    getInventory(),
+  ]);
+
+  if (prodRes._error || invRes._error) {
     container.innerHTML = `
-      <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-        <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('inventory')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Inventory</p>
-        <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${_error}</p>
+      <div class="card" style="padding:40px;text-align:center;">
+        <span style="font-size:32px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('inventory')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Couldn’t load this list.</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">${prodRes._error || invRes._error}</p>
         <button id="inv-retry-btn" class="admin-btn primary">Retry</button>
       </div>
     `;
-    container.querySelector('#inv-retry-btn')?.addEventListener('click', () => renderInventory(container));
+    container.querySelector('#inv-retry-btn')?.addEventListener('click', () => renderInventory(container, initialTab));
     return;
   }
 
-  const grouped = {};
-  for (const v of inventory) {
-    const key = v.productName || 'Unassigned Product';
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(v);
-  }
+  const allPublishedProducts = (prodRes.products || []).filter((p) => p.isPublished);
+  const inventory = invRes.inventory || [];
 
-  const lowCount = inventory.filter(v => (v.quantityAvailable - v.quantityReserved) <= v.lowStockThreshold).length;
-
-  container.innerHTML = `
-    <div class="section-header" style="flex-wrap:wrap;gap:12px;">
-      <div>
-        <p class="section-title">Inventory Matrix</p>
-        <p class="section-subtitle">${inventory.length} tracked variant SKUs · ${lowCount} low stock alerts · Real-time Supabase stock</p>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button id="inv-export-btn" class="admin-btn" title="Export current inventory to Excel (.xlsx)" style="display:inline-flex;align-items:center;gap:6px;">
-          ${getIcon('download')} <span>Export Excel</span>
-        </button>
-        <button id="inv-template-btn" class="admin-btn" title="Download Excel template for inventory updates" style="display:inline-flex;align-items:center;gap:6px;">
-          ${getIcon('fileText')} <span>Template</span>
-        </button>
-        <button id="inv-import-btn" class="admin-btn primary" title="Upload Excel spreadsheet to bulk update stock" style="display:inline-flex;align-items:center;gap:6px;">
-          ${getIcon('cloudUpload')} <span>Import Excel</span>
-        </button>
-      </div>
-    </div>
-
-    <div style="display:flex;flex-direction:column;gap:16px;" id="inv-groups">
-      ${Object.keys(grouped).length === 0 ? `
-        <div class="card" style="padding:32px;text-align:center;color:#71717a;">No variant inventory found in database.</div>
-      ` : Object.entries(grouped).map(([name, variants]) => `
-        <div class="card">
-          <div style="padding:12px 16px;border-bottom:1px solid #27272a;display:flex;align-items:center;gap:12px;">
-            ${variants[0]?.imageUrl ? `
-              <img src="${variants[0].imageUrl}" alt="${name}" style="width:36px;height:44px;object-fit:cover;border-radius:2px;border:1px solid #27272a;background:#09090b;display:block;" onerror="this.onerror=null;this.parentElement.innerHTML='<div style=\\'width:36px;height:44px;border-radius:2px;border:1px dashed #3f3f46;background:#18181b;display:flex;align-items:center;justify-content:center;color:#52525b;\\'>${getIcon('image')}</div>';" />
-            ` : `
-              <div style="width:36px;height:44px;border-radius:2px;border:1px dashed #3f3f46;background:#18181b;display:flex;align-items:center;justify-content:center;color:#52525b;">
-                ${getIcon('image')}
-              </div>
-            `}
-            <div>
-              <p style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:#f4f4f5;">${name}</p>
-              <div style="display:flex;gap:6px;align-items:center;margin-top:2px;">
-                ${modeBadge(variants[0]?.mode || 'bear')}
-                <span style="font-size:11px;color:#71717a;">${variants.length} SKU variant${variants.length !== 1 ? 's' : ''}</span>
-              </div>
-            </div>
-          </div>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead><tr>
-                <th>SKU</th>
-                <th>Colour</th>
-                <th>Size</th>
-                <th>Available</th>
-                <th>Reserved</th>
-                <th>Threshold</th>
-                <th>Stock Health</th>
-                <th>Quick Adjust</th>
-              </tr></thead>
-              <tbody>
-                ${variants.map(v => `
-                  <tr data-variant="${v.variantId}">
-                    <td style="font-size:11px;color:#71717a;font-family:'Space Grotesk',sans-serif;">${v.sku}</td>
-                    <td>${v.colour}</td>
-                    <td style="font-family:'Space Grotesk',sans-serif;font-weight:700;">${v.size}</td>
-                    <td class="qty-cell" style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:${v.quantityAvailable === 0 ? '#f87171' : v.quantityAvailable <= v.lowStockThreshold ? '#fbbf24' : '#f4f4f5'};">
-                      ${v.quantityAvailable}
-                    </td>
-                    <td style="color:#52525b;">${v.quantityReserved}</td>
-                    <td style="color:#71717a;font-size:12px;">${v.lowStockThreshold}</td>
-                    <td class="chip-cell">${stockChip(v.quantityAvailable - v.quantityReserved, v.lowStockThreshold)}</td>
-                    <td>
-                      <div style="display:flex;gap:4px;">
-                        <button class="admin-btn inv-dec" data-id="${v.variantId}" style="padding:3px 8px;font-size:14px;line-height:1;" title="Decrease 1 unit">−</button>
-                        <button class="admin-btn inv-set" data-id="${v.variantId}" data-qty="${v.quantityAvailable}" data-threshold="${v.lowStockThreshold}" data-reserved="${v.quantityReserved}" style="padding:3px 8px;font-size:11px;line-height:1;" title="Set exact quantity">Edit</button>
-                        <button class="admin-btn inv-inc" data-id="${v.variantId}" style="padding:3px 8px;font-size:14px;line-height:1;" title="Increase 1 unit">+</button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  `;
-
-  // Attach Export Button
-  container.querySelector('#inv-export-btn')?.addEventListener('click', () => {
-    exportToExcel(inventory);
-  });
-
-  // Attach Template Button
-  container.querySelector('#inv-template-btn')?.addEventListener('click', () => {
-    downloadTemplate(inventory);
-  });
-
-  // Attach Import Button
-  container.querySelector('#inv-import-btn')?.addEventListener('click', () => {
-    openImportModal(inventory, () => renderInventory(container));
-  });
+  let activeTab = initialTab;
+  let searchQuery = '';
+  let brandFilter = 'all';
+  const expandedIds = new Set();
+  const selectedIds = new Set();
+  let moveBanner = null; // { text, targetTab }
 
   const qtyMap = {};
   for (const v of inventory) {
     qtyMap[v.variantId] = { qty: v.quantityAvailable, threshold: v.lowStockThreshold, reserved: v.quantityReserved };
   }
 
-  container.querySelectorAll('.inv-dec, .inv-inc').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.id;
-      const entry = qtyMap[id];
-      if (!entry) return;
+  function getTabCount(tabId) {
+    if (tabId === 'all') return allPublishedProducts.length;
+    return allPublishedProducts.filter((p) => p.effectiveStatus === tabId).length;
+  }
 
-      const newQty = btn.classList.contains('inv-inc') ? entry.qty + 1 : Math.max(0, entry.qty - 1);
-      entry.qty = newQty;
-
-      const row = container.querySelector(`tr[data-variant="${id}"]`);
-      if (row) {
-        const qtyEl = row.querySelector('.qty-cell');
-        const chipEl = row.querySelector('.chip-cell');
-        if (qtyEl) {
-          qtyEl.textContent = newQty;
-          qtyEl.style.color = newQty === 0 ? '#f87171' : newQty <= entry.threshold ? '#fbbf24' : '#f4f4f5';
-        }
-        if (chipEl) chipEl.innerHTML = stockChip(newQty - entry.reserved, entry.threshold);
+  function getDisplayedProducts() {
+    return allPublishedProducts.filter((p) => {
+      if (activeTab !== 'all' && p.effectiveStatus !== activeTab) return false;
+      if (brandFilter !== 'all' && p.mode !== brandFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = (p.name || '').toLowerCase().includes(q);
+        const matchSku = (p.variants || []).some((v) => (v.sku || '').toLowerCase().includes(q));
+        if (!matchName && !matchSku) return false;
       }
+      return true;
+    });
+  }
 
-      try {
-        await updateInventory(id, { quantityAvailable: newQty });
-        showToast('Inventory stock adjusted.');
-      } catch (err) {
-        showToast(err.message, 'error');
-        renderInventory(container);
+  function renderView() {
+    const displayed = getDisplayedProducts();
+    const allVisibleSelected = displayed.length > 0 && displayed.every((p) => selectedIds.has(p.id));
+
+    container.innerHTML = `
+      <div class="section-header">
+        <div>
+          <h1 class="section-title">Inventory</h1>
+          <p class="section-subtitle">${allPublishedProducts.length} active listings · ${inventory.length} SKU variants · Draft &amp; Archived remain in Products</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button id="inv-export-btn" class="admin-btn">${getIcon('download')} <span>Export Excel</span></button>
+          <button id="inv-template-btn" class="admin-btn">${getIcon('fileText')} <span>Template</span></button>
+          <button id="inv-import-btn" class="admin-btn primary">${getIcon('cloudUpload')} <span>Import Excel</span></button>
+        </div>
+      </div>
+
+      ${moveBanner ? `
+        <div class="card" style="padding:12px 16px;margin-bottom:14px;background:var(--success-bg);border-color:#BBF7D0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <span style="font-size:13px;font-weight:600;color:var(--success-text);">${moveBanner.text}</span>
+          ${moveBanner.targetTab ? `
+            <button type="button" id="inv-jump-tab-btn" class="admin-btn" style="padding:5px 10px;font-size:12px;" data-tab="${moveBanner.targetTab}">
+              Go to ${TABS.find((t) => t.id === moveBanner.targetTab)?.label || moveBanner.targetTab} →
+            </button>
+          ` : ''}
+        </div>
+      ` : ''}
+
+      <!-- 5 Inventory Tabs -->
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+        ${TABS.map((t) => {
+          const isActive = t.id === activeTab;
+          const cnt = getTabCount(t.id);
+          return `
+            <button type="button" class="admin-btn inv-tab-btn ${isActive ? 'primary' : ''}" data-tab="${t.id}" style="padding:7px 12px;font-size:13px;">
+              <span>${t.label}</span>
+              <span style="background:${isActive ? 'rgba(255,255,255,0.2)' : '#F4F4F5'};color:${isActive ? '#fff' : 'var(--text-secondary)'};padding:1px 7px;border-radius:9999px;font-size:11.5px;">${cnt}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- Search & Brand Filters -->
+      <div class="card" style="padding:12px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+        <div style="position:relative;flex:1;min-width:220px;max-width:360px;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-secondary);display:flex;align-items:center;pointer-events:none;">
+            ${getIcon('search')}
+          </span>
+          <input id="inv-search-input" class="admin-input" type="text" placeholder="Search by product name or SKU..." value="${searchQuery}" style="padding-left:34px;" />
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="inv-brand-filter" class="admin-select" style="width:auto;">
+            <option value="all" ${brandFilter === 'all' ? 'selected' : ''}>All Brands</option>
+            <option value="bear" ${brandFilter === 'bear' ? 'selected' : ''}>BEAR</option>
+            <option value="sow" ${brandFilter === 'sow' ? 'selected' : ''}>SOW</option>
+          </select>
+          ${(searchQuery || brandFilter !== 'all') ? `
+            <button type="button" id="inv-clear-filters-btn" class="admin-btn">Clear filters</button>
+          ` : ''}
+        </div>
+      </div>
+
+      <!-- Bulk Move Bar -->
+      ${selectedIds.size > 0 ? `
+        <div class="card" style="border-color:var(--text-main);padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:13px;font-weight:700;color:var(--text-main);">${selectedIds.size} product${selectedIds.size === 1 ? '' : 's'} selected</span>
+            <button type="button" id="inv-deselect-btn" class="admin-btn" style="padding:4px 10px;font-size:12px;">Deselect</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select id="inv-bulk-target" class="admin-select" style="width:auto;">
+              <option value="">Move selected to…</option>
+              <option value="stockout">Stockout</option>
+              <option value="coming_soon">Coming Soon</option>
+              <option value="preorder">Preorder</option>
+              <option value="regular">Regular Sale</option>
+            </select>
+            <button type="button" id="inv-bulk-move-btn" class="admin-btn primary" style="padding:7px 12px;font-size:12.5px;">Move selected</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Product Inventory Table -->
+      <div class="card table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px;"><input type="checkbox" id="inv-select-all" ${allVisibleSelected ? 'checked' : ''} style="width:15px;height:15px;accent-color:#18181B;cursor:pointer;" /></th>
+              <th style="width:36px;"></th>
+              <th>Product</th>
+              <th>Brand</th>
+              <th>Variants</th>
+              <th>Available</th>
+              <th>Reserved</th>
+              <th>Selling Status</th>
+              <th>Move to</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${displayed.length === 0 ? `
+              <tr>
+                <td colspan="9" style="text-align:center;color:var(--text-secondary);padding:40px 16px;">
+                  <p style="font-size:14px;color:var(--text-main);font-weight:500;margin-bottom:8px;">No results match these filters.</p>
+                  ${(searchQuery || brandFilter !== 'all' || activeTab !== 'all') ? `
+                    <button type="button" id="inv-empty-clear-btn" class="admin-btn">Clear filters</button>
+                  ` : ''}
+                </td>
+              </tr>
+            ` : displayed.map((p) => {
+              const isExpanded = expandedIds.has(p.id);
+              const isChecked = selectedIds.has(p.id);
+              const variants = p.variants || [];
+              return `
+                <tr data-product-row="${p.id}" style="${isChecked ? 'background:var(--nav-active-bg);' : ''}">
+                  <td><input type="checkbox" class="inv-prod-cb" data-id="${p.id}" ${isChecked ? 'checked' : ''} style="width:15px;height:15px;accent-color:#18181B;cursor:pointer;" /></td>
+                  <td>
+                    <button type="button" class="admin-btn inv-expand-btn" data-id="${p.id}" style="padding:3px 7px;font-size:12px;" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Show variants">
+                      ${isExpanded ? '▾' : '▸'}
+                    </button>
+                  </td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      ${p.primaryImage ? `<img src="${p.primaryImage}" alt="${p.name}" style="width:36px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--border-subtle);" />` : ''}
+                      <div>
+                        <p style="font-weight:600;color:var(--text-main);">${p.name}</p>
+                        <p style="font-size:12px;color:var(--text-secondary);">${p.category || 'General'}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td>${modeBadge(p.mode)}</td>
+                  <td>${variants.length}</td>
+                  <td style="font-weight:600;">${p.totalAvailable ?? 0}</td>
+                  <td style="color:var(--text-secondary);">${p.totalReserved ?? 0}</td>
+                  <td>${sellingStatusBadge(p.effectiveStatus)}</td>
+                  <td>
+                    <select class="admin-select inv-row-move" data-id="${p.id}" data-name="${p.name.replace(/"/g, '&quot;')}" style="width:auto;min-width:140px;padding:5px 8px;font-size:12.5px;">
+                      <option value="">Move to…</option>
+                      <option value="stockout" ${p.sellingMode === 'stockout' ? 'disabled' : ''}>Stockout</option>
+                      <option value="coming_soon" ${p.sellingMode === 'coming_soon' ? 'disabled' : ''}>Coming Soon</option>
+                      <option value="preorder" ${p.sellingMode === 'preorder' ? 'disabled' : ''}>Preorder</option>
+                      <option value="regular" ${p.sellingMode === 'regular' ? 'disabled' : ''}>Regular Sale</option>
+                    </select>
+                  </td>
+                </tr>
+                ${isExpanded ? `
+                  <tr class="inv-variant-drawer" data-parent="${p.id}">
+                    <td colspan="9" style="background:#FAFAFA;padding:12px 16px;">
+                      <div class="table-scroll" style="background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:8px;">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Colour</th>
+                              <th>Size</th>
+                              <th>SKU</th>
+                              <th>Available</th>
+                              <th>Reserved</th>
+                              <th>Threshold</th>
+                              <th>Stock Health</th>
+                              ${p.sellingMode === 'preorder' ? '<th>Preorder Slots</th>' : ''}
+                              <th>Quick Adjust</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${variants.map((v) => `
+                              <tr data-variant="${v.variantId}">
+                                <td>${v.colour}</td>
+                                <td style="font-weight:700;">${v.size}</td>
+                                <td style="font-family:monospace;font-size:12px;color:var(--text-secondary);">${v.sku}</td>
+                                <td class="qty-cell" style="font-weight:700;color:${v.quantityAvailable === 0 ? 'var(--error-text)' : v.quantityAvailable <= v.lowStockThreshold ? 'var(--pending-text)' : 'var(--text-main)'};">${v.quantityAvailable}</td>
+                                <td style="color:var(--text-secondary);">${v.quantityReserved}</td>
+                                <td style="color:var(--text-secondary);">${v.lowStockThreshold}</td>
+                                <td class="chip-cell">${stockChip(v.quantityAvailable - v.quantityReserved, v.lowStockThreshold)}</td>
+                                ${p.sellingMode === 'preorder' ? `
+                                  <td style="font-size:12px;">
+                                    ${v.preorderEnabled === false ? '<span class="badge badge-zinc">Disabled</span>' : `${v.preorderReserved || 0} / ${v.preorderLimit ?? '∞'}`}
+                                  </td>
+                                ` : ''}
+                                <td>
+                                  <div style="display:flex;gap:4px;">
+                                    <button type="button" class="admin-btn inv-dec" data-id="${v.variantId}" style="padding:3px 8px;">−</button>
+                                    <button type="button" class="admin-btn inv-set" data-id="${v.variantId}" data-qty="${v.quantityAvailable}" data-threshold="${v.lowStockThreshold}" data-reserved="${v.quantityReserved}" style="padding:3px 8px;font-size:12px;">Edit</button>
+                                    <button type="button" class="admin-btn inv-inc" data-id="${v.variantId}" style="padding:3px 8px;">+</button>
+                                  </div>
+                                </td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                ` : ''}
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    // Bind Tab & Filter Events
+    container.querySelectorAll('.inv-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        moveBanner = null;
+        renderView();
+      });
+    });
+
+    container.querySelector('#inv-jump-tab-btn')?.addEventListener('click', (e) => {
+      activeTab = e.currentTarget.dataset.tab;
+      moveBanner = null;
+      renderView();
+    });
+
+    const searchInput = container.querySelector('#inv-search-input');
+    searchInput?.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderView();
+      const next = container.querySelector('#inv-search-input');
+      if (next) {
+        next.focus();
+        next.setSelectionRange(next.value.length, next.value.length);
       }
     });
-  });
 
-  container.querySelectorAll('.inv-set').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.id;
-      const entry = qtyMap[id];
-      if (!entry) return;
+    container.querySelector('#inv-brand-filter')?.addEventListener('change', (e) => {
+      brandFilter = e.target.value;
+      renderView();
+    });
 
-      const { overlay, panel, close } = openModal(`
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">Edit Stock</p>
-          <button id="inv-edit-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:14px;">
-          <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Stock Available</label>
-            <input id="inv-edit-qty" type="number" class="admin-input" value="${entry.qty}" min="${entry.reserved}" max="99999" style="font-size:18px;font-weight:700;font-family:'Space Grotesk',sans-serif;" />
-            <p style="font-size:10px;color:#52525b;margin-top:3px;">${entry.reserved} units currently reserved — cannot set below this.</p>
-          </div>
-          <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Low Stock Alert Threshold</label>
-            <input id="inv-edit-threshold" type="number" class="admin-input" value="${entry.threshold}" min="0" max="9999" />
-          </div>
-          <div id="inv-edit-err" style="display:none;color:#f87171;font-size:12px;"></div>
-          <button id="inv-edit-save" class="admin-btn primary" style="justify-content:center;padding:10px;">Save Stock</button>
-        </div>
-      `);
+    container.querySelector('#inv-clear-filters-btn')?.addEventListener('click', () => {
+      searchQuery = '';
+      brandFilter = 'all';
+      renderView();
+    });
 
-      panel.style.maxWidth = '340px';
-      overlay.querySelector('#inv-edit-close')?.addEventListener('click', close);
+    container.querySelector('#inv-empty-clear-btn')?.addEventListener('click', () => {
+      searchQuery = '';
+      brandFilter = 'all';
+      activeTab = 'all';
+      renderView();
+    });
 
-      overlay.querySelector('#inv-edit-save')?.addEventListener('click', async () => {
-        const newQty = parseInt(overlay.querySelector('#inv-edit-qty').value, 10);
-        const newThreshold = parseInt(overlay.querySelector('#inv-edit-threshold').value, 10);
-        const errEl = overlay.querySelector('#inv-edit-err');
+    // Expand / Collapse
+    container.querySelectorAll('.inv-expand-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.id;
+        if (expandedIds.has(pid)) expandedIds.delete(pid);
+        else expandedIds.add(pid);
+        renderView();
+      });
+    });
 
-        if (isNaN(newQty) || newQty < 0) {
-          errEl.textContent = 'Please enter a valid stock quantity.';
-          errEl.style.display = 'block';
+    // Selection Checkboxes
+    container.querySelector('#inv-select-all')?.addEventListener('change', (e) => {
+      displayed.forEach((p) => {
+        if (e.target.checked) selectedIds.add(p.id);
+        else selectedIds.delete(p.id);
+      });
+      renderView();
+    });
+
+    container.querySelectorAll('.inv-prod-cb').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        if (e.target.checked) selectedIds.add(cb.dataset.id);
+        else selectedIds.delete(cb.dataset.id);
+        renderView();
+      });
+    });
+
+    container.querySelector('#inv-deselect-btn')?.addEventListener('click', () => {
+      selectedIds.clear();
+      renderView();
+    });
+
+    // Per-row Move To
+    container.querySelectorAll('.inv-row-move').forEach((sel) => {
+      sel.addEventListener('change', async (e) => {
+        const targetMode = e.target.value;
+        if (!targetMode) return;
+        const pid = sel.dataset.id;
+        const pname = sel.dataset.name || 'Product';
+        const prodObj = allPublishedProducts.find((item) => item.id === pid);
+
+        const performSingleMove = async (variantSettings = null) => {
+          sel.disabled = true;
+          try {
+            const payload = variantSettings
+              ? { sellingMode: targetMode, variantSettings }
+              : { sellingMode: targetMode };
+            const res = await updateProductSellingMode(pid, payload);
+            const targetTab = res?.effectiveTab || (targetMode === 'regular' ? 'in_stock' : targetMode);
+            const msg = res?.noSellableStockOnRegular
+              ? `Moved "${pname}" to Regular Sale — kept in Stockout because sellable stock is 0.`
+              : `Moved to ${MODE_LABELS[targetMode] || targetMode}`;
+            showToast(msg);
+            await renderInventory(container, activeTab);
+            const bannerTarget = container.querySelector('.section-header');
+            if (bannerTarget) {
+              const note = document.createElement('div');
+              note.className = 'card';
+              note.style.cssText = 'padding:12px 16px;margin-bottom:14px;background:var(--success-bg);border-color:#BBF7D0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;';
+              note.innerHTML = `<span style="font-size:13px;font-weight:600;color:var(--success-text);">${msg}</span><button type="button" class="admin-btn inv-postmove-link" style="padding:5px 10px;font-size:12px;">Go to ${TABS.find((t) => t.id === targetTab)?.label || targetTab} →</button>`;
+              bannerTarget.insertAdjacentElement('afterend', note);
+              note.querySelector('.inv-postmove-link')?.addEventListener('click', () => renderInventory(container, targetTab));
+            }
+          } catch (err) {
+            showToast(err?.message || 'Couldn’t save changes. Try again.', 'error');
+            sel.value = '';
+            sel.disabled = false;
+            throw err;
+          }
+        };
+
+        if (targetMode === 'preorder' && prodObj && (prodObj.variants || []).length > 0) {
+          openPreorderVariantModal([prodObj], {
+            onConfirm: async (byProduct) => {
+              await performSingleMove(byProduct[pid] || []);
+            },
+            onCancel: () => {
+              sel.value = '';
+            },
+          });
           return;
         }
-        if (newQty < entry.reserved) {
-          errEl.textContent = `Cannot set below reserved stock (${entry.reserved} units).`;
-          errEl.style.display = 'block';
-          return;
-        }
 
-        const saveBtn = overlay.querySelector('#inv-edit-save');
-        saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving...';
+        await performSingleMove();
+      });
+    });
+
+    // Bulk Move Selected
+    container.querySelector('#inv-bulk-move-btn')?.addEventListener('click', async () => {
+      const targetMode = container.querySelector('#inv-bulk-target')?.value;
+      if (!targetMode) {
+        showToast('Select a target status first.', 'error');
+        return;
+      }
+      const ids = Array.from(selectedIds);
+      const label = MODE_LABELS[targetMode] || targetMode;
+
+      const performBulkMove = async (variantSettingsByProduct = {}) => {
+        const bulkBtn = container.querySelector('#inv-bulk-move-btn');
+        if (bulkBtn) {
+          bulkBtn.disabled = true;
+          bulkBtn.textContent = 'Saving…';
+        }
+        try {
+          const res = await bulkUpdateSellingMode(ids, targetMode, variantSettingsByProduct);
+          const updatedCount = res?.updated?.length || 0;
+          const failedList = res?.failed || [];
+
+          if (failedList.length > 0) {
+            const failSummary = failedList.map((f) => `• ${f.name}: ${f.reason}`).join('\n');
+            alert(`Moved ${updatedCount} product(s) to ${label}.\n\n${failedList.length} failed:\n${failSummary}`);
+          } else {
+            showToast(`Moved ${updatedCount} product(s) to ${label}.`);
+          }
+          selectedIds.clear();
+          await renderInventory(container, activeTab);
+        } catch (err) {
+          showToast(err?.message || 'Couldn’t save changes. Try again.', 'error');
+          if (bulkBtn) {
+            bulkBtn.disabled = false;
+            bulkBtn.textContent = 'Move selected';
+          }
+          throw err;
+        }
+      };
+
+      if (targetMode === 'preorder') {
+        const selectedProducts = allPublishedProducts.filter((p) => selectedIds.has(p.id));
+        openPreorderVariantModal(selectedProducts, {
+          onConfirm: async (byProduct) => {
+            await performBulkMove(byProduct);
+          },
+          onCancel: () => {},
+        });
+        return;
+      }
+
+      if (!confirm(`Move ${ids.length} selected product(s) to "${label}"?`)) {
+        return;
+      }
+      await performBulkMove();
+    });
+
+    // Excel Export / Template / Import
+    container.querySelector('#inv-export-btn')?.addEventListener('click', () => exportToExcel(inventory));
+    container.querySelector('#inv-template-btn')?.addEventListener('click', () => downloadTemplate(inventory));
+    container.querySelector('#inv-import-btn')?.addEventListener('click', () => openImportModal(inventory, () => renderInventory(container, activeTab)));
+
+    // Quick +/- and Edit Stock inside expanded rows
+    container.querySelectorAll('.inv-dec, .inv-inc').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const entry = qtyMap[id];
+        if (!entry) return;
+
+        const newQty = btn.classList.contains('inv-inc') ? entry.qty + 1 : Math.max(0, entry.qty - 1);
+        entry.qty = newQty;
 
         try {
-          await updateInventory(id, {
-            quantityAvailable: newQty,
-            lowStockThreshold: isNaN(newThreshold) ? entry.threshold : newThreshold,
-          });
-
-          entry.qty = newQty;
-          if (!isNaN(newThreshold)) entry.threshold = newThreshold;
-
-          const row = container.querySelector(`tr[data-variant="${id}"]`);
-          if (row) {
-            const qtyEl = row.querySelector('.qty-cell');
-            const chipEl = row.querySelector('.chip-cell');
-            if (qtyEl) {
-              qtyEl.textContent = newQty;
-              qtyEl.style.color = newQty === 0 ? '#f87171' : newQty <= entry.threshold ? '#fbbf24' : '#f4f4f5';
-            }
-            if (chipEl) chipEl.innerHTML = stockChip(newQty - entry.reserved, entry.threshold);
-            const setBtn = row.querySelector('.inv-set');
-            if (setBtn) {
-              setBtn.dataset.qty = newQty;
-              setBtn.dataset.threshold = entry.threshold;
-            }
-          }
-
-          showToast('Stock updated successfully.');
-          close();
-        } catch (err) {
-          errEl.textContent = err.message || 'Failed to update stock.';
-          errEl.style.display = 'block';
-          saveBtn.disabled = false;
-          saveBtn.textContent = 'Save Stock';
+          await updateInventory(id, { quantityAvailable: newQty });
+          showToast('Changes saved.');
+          renderInventory(container, activeTab);
+        } catch {
+          showToast('Couldn’t save changes. Try again.', 'error');
         }
       });
     });
-  });
+
+    container.querySelectorAll('.inv-set').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const entry = qtyMap[id];
+        if (!entry) return;
+
+        const { overlay, panel, close } = openModal(`
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+            <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);">Edit Stock</p>
+            <button id="inv-edit-close" class="admin-btn" style="padding:5px 10px;">✕</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:5px;">Stock Available</label>
+              <input id="inv-edit-qty" type="number" class="admin-input" value="${entry.qty}" min="${entry.reserved}" max="99999" style="font-size:18px;font-weight:700;" />
+              <p style="font-size:11px;color:var(--text-secondary);margin-top:3px;">${entry.reserved} units currently reserved — cannot set below this.</p>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:5px;">Low Stock Alert Threshold</label>
+              <input id="inv-edit-threshold" type="number" class="admin-input" value="${entry.threshold}" min="0" max="9999" />
+            </div>
+            <div id="inv-edit-err" style="display:none;color:var(--error-text);font-size:12px;"></div>
+            <button id="inv-edit-save" class="admin-btn primary" style="padding:10px;">Save Stock</button>
+          </div>
+        `);
+
+        panel.style.maxWidth = '360px';
+        overlay.querySelector('#inv-edit-close')?.addEventListener('click', close);
+
+        overlay.querySelector('#inv-edit-save')?.addEventListener('click', async () => {
+          const newQty = parseInt(overlay.querySelector('#inv-edit-qty').value, 10);
+          const newThreshold = parseInt(overlay.querySelector('#inv-edit-threshold').value, 10);
+          const errEl = overlay.querySelector('#inv-edit-err');
+
+          if (isNaN(newQty) || newQty < 0) {
+            errEl.textContent = 'Please enter a valid stock quantity.';
+            errEl.style.display = 'block';
+            return;
+          }
+          if (newQty < entry.reserved) {
+            errEl.textContent = `Cannot set below reserved stock (${entry.reserved} units).`;
+            errEl.style.display = 'block';
+            return;
+          }
+
+          const saveBtn = overlay.querySelector('#inv-edit-save');
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+
+          try {
+            await updateInventory(id, {
+              quantityAvailable: newQty,
+              lowStockThreshold: isNaN(newThreshold) ? entry.threshold : newThreshold,
+            });
+            showToast('Changes saved.');
+            close();
+            renderInventory(container, activeTab);
+          } catch {
+            errEl.textContent = 'Couldn’t save changes. Try again.';
+            errEl.style.display = 'block';
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Stock';
+          }
+        });
+      });
+    });
+  }
+
+  renderView();
 }
 
 function exportToExcel(inventory) {
@@ -334,11 +785,11 @@ function openImportModal(inventory, onComplete) {
   const modalHtml = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
       <div>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;display:flex;align-items:center;gap:8px;">
-          <span style="color:#fbbf24;display:inline-flex;">${getIcon('cloudUpload')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);display:flex;align-items:center;gap:8px;">
+          <span style="color:var(--pending-text);display:inline-flex;">${getIcon('cloudUpload')}</span>
           Import Inventory from Excel / CSV
         </p>
-        <p style="font-size:12px;color:#71717a;margin-top:4px;">
+        <p style="font-size:12px;color:var(--text-secondary);margin-top:4px;">
           Upload an Excel (.xlsx, .xls) or CSV file. Supported columns: <strong>SKU</strong>, <strong>Quantity Available</strong> (or <strong>Stock</strong>), and optional <strong>Low Stock Threshold</strong>.
         </p>
       </div>
@@ -346,30 +797,30 @@ function openImportModal(inventory, onComplete) {
     </div>
 
     <!-- Drop Zone -->
-    <div id="import-drop-zone" style="border:2px dashed #3f3f46;background:#141417;padding:30px 20px;text-align:center;cursor:pointer;transition:border-color 0.2s, background 0.2s;margin-bottom:16px;border-radius:4px;">
-      <span style="font-size:36px;color:#71717a;margin-bottom:6px;display:inline-block;">${getIcon('table')}</span>
-      <p style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:#e4e4e7;margin-bottom:4px;">
+    <div id="import-drop-zone" style="border:2px dashed var(--border-subtle);background:#FAFAFA;padding:30px 20px;text-align:center;cursor:pointer;transition:border-color 0.2s, background 0.2s;margin-bottom:16px;border-radius:4px;">
+      <span style="font-size:36px;color:var(--text-secondary);margin-bottom:6px;display:inline-block;">${getIcon('table')}</span>
+      <p style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:var(--text-main);margin-bottom:4px;">
         Click to browse or drag & drop Excel / CSV file here
       </p>
-      <p style="font-size:11px;color:#71717a;">Formats: .xlsx, .xls, .csv</p>
+      <p style="font-size:11px;color:var(--text-secondary);">Formats: .xlsx, .xls, .csv</p>
       <input type="file" id="import-file-input" accept=".xlsx,.xls,.csv" style="display:none;" />
     </div>
 
     <!-- Summary Bar -->
-    <div id="import-summary-bar" style="display:none;margin-bottom:14px;padding:12px 16px;background:#18181b;border:1px solid #27272a;border-radius:4px;">
+    <div id="import-summary-bar" style="display:none;margin-bottom:14px;padding:12px 16px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:4px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <span id="import-file-name" style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:600;color:#f4f4f5;"></span>
+        <span id="import-file-name" style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:600;color:var(--text-main);"></span>
         <button id="import-reselect-btn" class="admin-btn" style="padding:2px 8px;font-size:11px;">Select Another File</button>
       </div>
       <div style="display:flex;gap:16px;font-size:12px;flex-wrap:wrap;">
-        <div style="color:#a1a1aa;"><strong id="sum-total" style="color:#f4f4f5;font-family:'Space Grotesk',sans-serif;">0</strong> total rows</div>
-        <div style="color:#34d399;"><strong id="sum-valid" style="color:#34d399;font-family:'Space Grotesk',sans-serif;">0</strong> valid updates</div>
-        <div style="color:#f87171;"><strong id="sum-errors" style="color:#f87171;font-family:'Space Grotesk',sans-serif;">0</strong> errors / warnings</div>
+        <div style="color:var(--text-secondary);"><strong id="sum-total" style="color:var(--text-main);font-family:'Space Grotesk',sans-serif;">0</strong> total rows</div>
+        <div style="color:var(--success-text);"><strong id="sum-valid" style="color:var(--success-text);font-family:'Space Grotesk',sans-serif;">0</strong> valid updates</div>
+        <div style="color:var(--error-text);"><strong id="sum-errors" style="color:var(--error-text);font-family:'Space Grotesk',sans-serif;">0</strong> errors / warnings</div>
       </div>
     </div>
 
     <!-- Preview Table -->
-    <div id="import-preview-wrapper" style="display:none;max-height:320px;overflow-y:auto;border:1px solid #27272a;margin-bottom:18px;border-radius:4px;">
+    <div id="import-preview-wrapper" style="display:none;max-height:320px;overflow-y:auto;border:1px solid var(--border-subtle);margin-bottom:18px;border-radius:4px;">
       <table style="width:100%;font-size:12px;">
         <thead>
           <tr style="background:#121214;position:sticky;top:0;z-index:1;">
@@ -418,19 +869,19 @@ function openImportModal(inventory, onComplete) {
 
   dropZone?.addEventListener('dragover', (e) => {
     e.preventDefault();
-    dropZone.style.borderColor = '#fbbf24';
+    dropZone.style.borderColor = 'var(--pending-text)';
     dropZone.style.background = '#1c1917';
   });
 
   dropZone?.addEventListener('dragleave', () => {
-    dropZone.style.borderColor = '#3f3f46';
-    dropZone.style.background = '#141417';
+    dropZone.style.borderColor = 'var(--border-subtle)';
+    dropZone.style.background = '#FAFAFA';
   });
 
   dropZone?.addEventListener('drop', (e) => {
     e.preventDefault();
-    dropZone.style.borderColor = '#3f3f46';
-    dropZone.style.background = '#141417';
+    dropZone.style.borderColor = 'var(--border-subtle)';
+    dropZone.style.background = '#FAFAFA';
     if (e.dataTransfer?.files?.length) {
       processFile(e.dataTransfer.files[0]);
     }
@@ -494,7 +945,7 @@ function openImportModal(inventory, onComplete) {
 
       let isValid = false;
       let statusText = '';
-      let statusColor = '#f87171';
+      let statusColor = 'var(--error-text)';
       let parsedQty = null;
       let parsedThresh = null;
 
@@ -510,11 +961,11 @@ function openImportModal(inventory, onComplete) {
           statusText = `Invalid Qty (${rawQty})`;
         } else if (parsedQty < variant.quantityReserved) {
           statusText = `Conflict: ${parsedQty} < ${variant.quantityReserved} reserved`;
-          statusColor = '#fbbf24';
+          statusColor = 'var(--pending-text)';
         } else {
           isValid = true;
           statusText = 'Ready';
-          statusColor = '#34d399';
+          statusColor = 'var(--success-text)';
         }
       }
 
@@ -571,11 +1022,11 @@ function openImportModal(inventory, onComplete) {
 
     previewTbody.innerHTML = parsedList.map(item => `
       <tr style="background:${item.isValid ? 'transparent' : 'rgba(239,68,68,0.06)'};">
-        <td style="font-family:'Space Grotesk',sans-serif;font-weight:600;color:${item.isValid ? '#f4f4f5' : '#f87171'};">${item.sku}</td>
-        <td style="color:#a1a1aa;">${item.productName} <span style="font-size:10px;color:#71717a;">${item.size || ''} ${item.colour || ''}</span></td>
-        <td style="text-align:right;color:#71717a;">${item.currentQty}</td>
-        <td style="text-align:right;font-weight:700;color:${item.isValid ? '#34d399' : '#f87171'};font-family:'Space Grotesk',sans-serif;">${item.newQty}</td>
-        <td style="text-align:right;color:#71717a;">${item.reserved}</td>
+        <td style="font-family:'Space Grotesk',sans-serif;font-weight:600;color:${item.isValid ? 'var(--text-main)' : 'var(--error-text)'};">${item.sku}</td>
+        <td style="color:var(--text-secondary);">${item.productName} <span style="font-size:10px;color:var(--text-secondary);">${item.size || ''} ${item.colour || ''}</span></td>
+        <td style="text-align:right;color:var(--text-secondary);">${item.currentQty}</td>
+        <td style="text-align:right;font-weight:700;color:${item.isValid ? 'var(--success-text)' : 'var(--error-text)'};font-family:'Space Grotesk',sans-serif;">${item.newQty}</td>
+        <td style="text-align:right;color:var(--text-secondary);">${item.reserved}</td>
         <td style="text-align:center;">
           <span style="display:inline-block;padding:2px 6px;border-radius:2px;font-size:10px;font-family:'Space Grotesk',sans-serif;font-weight:700;color:${item.statusColor};background:${item.statusColor}15;border:1px solid ${item.statusColor}30;">
             ${item.statusText}

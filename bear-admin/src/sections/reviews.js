@@ -31,10 +31,10 @@ export async function renderReviews(container) {
 
     if (res._error) {
       container.innerHTML = `
-        <div style="padding:40px;text-align:center;background:#18181b;border:1px solid #27272a;">
-          <span style="font-size:36px;color:#f87171;margin-bottom:12px;display:inline-block;">${getIcon('error')}</span>
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:#f4f4f5;margin-bottom:6px;">Error Loading Reviews</p>
-          <p style="font-size:12px;color:#71717a;margin-bottom:20px;">${res._error}</p>
+        <div style="padding:40px;text-align:center;background:var(--bg-surface);border:1px solid var(--border-subtle);">
+          <span style="font-size:36px;color:var(--error-text);margin-bottom:12px;display:inline-block;">${getIcon('error')}</span>
+          <p style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Error Loading Reviews</p>
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:20px;">${res._error}</p>
           <button id="rev-retry-btn" class="admin-btn primary">Retry</button>
         </div>
       `;
@@ -56,30 +56,30 @@ export async function renderReviews(container) {
       <!-- Quick Stats KPI Cards -->
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;margin-bottom:20px;">
         <div class="card" style="padding:16px;">
-          <p style="font-size:11px;color:#71717a;text-transform:uppercase;font-weight:600;margin-bottom:6px;">Total Reviews</p>
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:#f4f4f5;">${stats?.total || 0}</p>
-          <p style="font-size:11px;color:#a1a1aa;margin-top:2px;">Across all products</p>
+          <p style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;margin-bottom:6px;">Total Reviews</p>
+          <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:var(--text-main);">${stats?.total || 0}</p>
+          <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">Across all products</p>
         </div>
 
         <div class="card" style="padding:16px;">
-          <p style="font-size:11px;color:#71717a;text-transform:uppercase;font-weight:600;margin-bottom:6px;">Average Rating</p>
+          <p style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;margin-bottom:6px;">Average Rating</p>
           <div style="display:flex;align-items:baseline;gap:6px;">
-            <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:#fbbf24;">${stats?.averageRating || '5.0'} ★</p>
-            <span style="font-size:11px;color:#71717a;">/ 5.0</span>
+            <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:var(--pending-text);">${stats?.averageRating || '5.0'} ★</p>
+            <span style="font-size:11px;color:var(--text-secondary);">/ 5.0</span>
           </div>
           <p style="font-size:11px;color:#10b981;margin-top:2px;">${metrics?.fitSentiment || 'High satisfaction'}</p>
         </div>
 
         <div class="card" style="padding:16px;">
-          <p style="font-size:11px;color:#71717a;text-transform:uppercase;font-weight:600;margin-bottom:6px;">Published Live</p>
+          <p style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;margin-bottom:6px;">Published Live</p>
           <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:#10b981;">${stats?.publishedCount || 0}</p>
-          <p style="font-size:11px;color:#71717a;margin-top:2px;">Visible in storefront</p>
+          <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">Visible in storefront</p>
         </div>
 
         <div class="card" style="padding:16px;">
-          <p style="font-size:11px;color:#71717a;text-transform:uppercase;font-weight:600;margin-bottom:6px;">Hidden / Flagged</p>
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:#71717a;">${stats?.hiddenCount || 0}</p>
-          <p style="font-size:11px;color:#71717a;margin-top:2px;">Unpublished</p>
+          <p style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;margin-bottom:6px;">Hidden / Flagged</p>
+          <p style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;color:var(--text-secondary);">${stats?.hiddenCount || 0}</p>
+          <p style="font-size:11px;color:var(--text-secondary);margin-top:2px;">Unpublished</p>
         </div>
       </div>
 
@@ -88,7 +88,7 @@ export async function renderReviews(container) {
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;flex:1;">
           <!-- Product Selector -->
           <div style="display:flex;flex-direction:column;gap:3px;">
-            <label style="font-size:10px;color:#71717a;text-transform:uppercase;font-weight:600;">Filter by Product</label>
+            <label style="font-size:10px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Filter by Product</label>
             <select id="filter-product" class="admin-select" style="min-width:200px;font-size:12px;padding:6px 10px;">
               <option value="all" ${selectedProduct === 'all' ? 'selected' : ''}>All Products (${stats?.total || 0})</option>
               ${products.map(p => `
@@ -103,7 +103,7 @@ export async function renderReviews(container) {
 
           <!-- Rating Selector -->
           <div style="display:flex;flex-direction:column;gap:3px;">
-            <label style="font-size:10px;color:#71717a;text-transform:uppercase;font-weight:600;">Rating</label>
+            <label style="font-size:10px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Rating</label>
             <select id="filter-rating" class="admin-select" style="width:110px;font-size:12px;padding:6px 10px;">
               <option value="all" ${selectedRating === 'all' ? 'selected' : ''}>All Stars</option>
               <option value="5" ${selectedRating === '5' ? 'selected' : ''}>5 Stars ★★★★★</option>
@@ -116,7 +116,7 @@ export async function renderReviews(container) {
 
           <!-- Status Selector -->
           <div style="display:flex;flex-direction:column;gap:3px;">
-            <label style="font-size:10px;color:#71717a;text-transform:uppercase;font-weight:600;">Status</label>
+            <label style="font-size:10px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Status</label>
             <select id="filter-status" class="admin-select" style="width:110px;font-size:12px;padding:6px 10px;">
               <option value="all" ${selectedStatus === 'all' ? 'selected' : ''}>All</option>
               <option value="published" ${selectedStatus === 'published' ? 'selected' : ''}>Published</option>
@@ -127,10 +127,10 @@ export async function renderReviews(container) {
 
         <!-- Search Bar -->
         <div style="display:flex;flex-direction:column;gap:3px;">
-          <label style="font-size:10px;color:#71717a;text-transform:uppercase;font-weight:600;">Search Keyword</label>
+          <label style="font-size:10px;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Search Keyword</label>
           <div style="position:relative;">
             <input id="filter-search" class="admin-input" placeholder="Search author, title, words..." value="${searchQuery}" style="font-size:12px;padding:6px 28px 6px 10px;width:200px;" />
-            <span style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:16px;color:#71717a;pointer-events:none;display:inline-flex;">${getIcon('search')}</span>
+            <span style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:16px;color:var(--text-secondary);pointer-events:none;display:inline-flex;">${getIcon('search')}</span>
           </div>
         </div>
       </div>
@@ -153,7 +153,7 @@ export async function renderReviews(container) {
           <tbody>
             ${reviews.length === 0 ? `
               <tr>
-                <td colspan="8" style="text-align:center;color:#52525b;padding:36px;">
+                <td colspan="8" style="text-align:center;color:var(--text-secondary);padding:36px;">
                   No reviews found matching the selected filters.
                 </td>
               </tr>
@@ -163,34 +163,34 @@ export async function renderReviews(container) {
               return `
                 <tr data-review-id="${r.id}">
                   <td>
-                    <p style="color:#e4e4e7;font-weight:600;font-size:12px;">${r.productName || 'BEAR Garment'}</p>
-                    <p style="font-size:10px;color:#71717a;font-family:'Space Grotesk',sans-serif;">ID: ${r.productId}</p>
+                    <p style="color:var(--text-main);font-weight:600;font-size:12px;">${r.productName || 'BEAR Garment'}</p>
+                    <p style="font-size:10px;color:var(--text-secondary);font-family:'Space Grotesk',sans-serif;">ID: ${r.productId}</p>
                   </td>
                   <td>
-                    <p style="color:#f4f4f5;font-weight:500;">${r.author}</p>
+                    <p style="color:var(--text-main);font-weight:500;">${r.author}</p>
                     ${r.isVerified ? `
-                      <span style="display:inline-block;font-size:9px;color:#34d399;font-weight:700;letter-spacing:0.02em;">✓ VERIFIED ATHLETE</span>
+                      <span style="display:inline-block;font-size:9px;color:var(--success-text);font-weight:700;letter-spacing:0.02em;">✓ VERIFIED ATHLETE</span>
                     ` : `
-                      <span style="display:inline-block;font-size:9px;color:#71717a;">Guest</span>
+                      <span style="display:inline-block;font-size:9px;color:var(--text-secondary);">Guest</span>
                     `}
                   </td>
                   <td>
-                    <span style="color:#fbbf24;font-size:13px;letter-spacing:1px;" title="${r.rating} out of 5 stars">${starsHtml}</span>
-                    <span style="font-size:11px;color:#a1a1aa;margin-left:2px;font-family:'Space Grotesk',sans-serif;">(${r.rating})</span>
+                    <span style="color:var(--pending-text);font-size:13px;letter-spacing:1px;" title="${r.rating} out of 5 stars">${starsHtml}</span>
+                    <span style="font-size:11px;color:var(--text-secondary);margin-left:2px;font-family:'Space Grotesk',sans-serif;">(${r.rating})</span>
                   </td>
                   <td>
-                    <span style="font-size:11px;color:#a1a1aa;background:#27272a;padding:2px 6px;border-radius:3px;">${r.fit || 'True to Size'}</span>
+                    <span style="font-size:11px;color:var(--text-secondary);background:var(--border-subtle);padding:2px 6px;border-radius:3px;">${r.fit || 'True to Size'}</span>
                   </td>
                   <td>
-                    <p style="color:#f4f4f5;font-weight:600;font-size:12px;margin-bottom:2px;">${r.title}</p>
-                    <p style="color:#a1a1aa;font-size:11px;line-height:1.4;max-width:320px;">${r.comment}</p>
+                    <p style="color:var(--text-main);font-weight:600;font-size:12px;margin-bottom:2px;">${r.title}</p>
+                    <p style="color:var(--text-secondary);font-size:11px;line-height:1.4;max-width:320px;">${r.comment}</p>
                   </td>
                   <td>
                     <span class="badge ${r.isPublished ? 'badge-green' : 'badge-zinc'}">
                       ${r.isPublished ? 'Published' : 'Hidden'}
                     </span>
                   </td>
-                  <td style="font-size:11px;color:#71717a;white-space:nowrap;">
+                  <td style="font-size:11px;color:var(--text-secondary);white-space:nowrap;">
                     ${dateStr}
                   </td>
                   <td>
@@ -284,7 +284,7 @@ function openReviewDrawer(review, products = [], onSave) {
 
   const { overlay, panel, close } = openModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-      <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:#f4f4f5;">
+      <p style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--text-main);">
         ${isNew ? 'Create Verified Product Review' : `Edit Review by ${review.author}`}
       </p>
       <button id="modal-close" class="admin-btn" style="padding:4px 8px;font-size:11px;">✕</button>
@@ -293,7 +293,7 @@ function openReviewDrawer(review, products = [], onSave) {
     <form id="review-form" style="display:flex;flex-direction:column;gap:12px;max-height:calc(85vh - 70px);overflow-y:auto;padding-right:4px;">
       <!-- Product Target -->
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Product Target</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Product Target</label>
         <select id="rev-form-product" class="admin-select" required>
           ${products.map(p => `
             <option value="${p.id}" data-name="${p.name}" ${review?.productId === p.id ? 'selected' : ''}>${p.name} (${p.slug || p.id})</option>
@@ -307,11 +307,11 @@ function openReviewDrawer(review, products = [], onSave) {
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Athlete / Author Name</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Athlete / Author Name</label>
           <input id="rev-form-author" class="admin-input" value="${review?.author || ''}" placeholder="e.g. Vikram Mehta" required />
         </div>
         <div>
-          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Rating</label>
+          <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Rating</label>
           <select id="rev-form-rating" class="admin-select">
             <option value="5" ${review?.rating === 5 || !review ? 'selected' : ''}>★★★★★ (5 Stars)</option>
             <option value="4" ${review?.rating === 4 ? 'selected' : ''}>★★★★☆ (4 Stars)</option>
@@ -323,7 +323,7 @@ function openReviewDrawer(review, products = [], onSave) {
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Fit Assessment</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Fit Assessment</label>
         <select id="rev-form-fit" class="admin-select">
           <option value="True to Size" ${review?.fit === 'True to Size' || !review ? 'selected' : ''}>True to Size</option>
           <option value="Runs Slightly Large" ${review?.fit === 'Runs Slightly Large' ? 'selected' : ''}>Runs Slightly Large</option>
@@ -334,21 +334,21 @@ function openReviewDrawer(review, products = [], onSave) {
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Review Headline</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Review Headline</label>
         <input id="rev-form-title" class="admin-input" value="${review?.title || ''}" placeholder="e.g. Unbelievable fabric density and drape" required />
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;text-transform:uppercase;">Detailed Feedback Content</label>
+        <label style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;">Detailed Feedback Content</label>
         <textarea id="rev-form-comment" class="admin-input" rows="4" style="resize:none;" placeholder="Customer detailed review comments..." required>${review?.comment || ''}</textarea>
       </div>
 
       <div style="display:flex;gap:16px;margin-top:4px;">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e4e4e7;cursor:pointer;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-main);cursor:pointer;">
           <input type="checkbox" id="rev-form-verified" ${review?.isVerified !== false ? 'checked' : ''} />
           Verified Athlete Badge
         </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e4e4e7;cursor:pointer;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-main);cursor:pointer;">
           <input type="checkbox" id="rev-form-published" ${review?.isPublished !== false ? 'checked' : ''} />
           Published in Storefront
         </label>

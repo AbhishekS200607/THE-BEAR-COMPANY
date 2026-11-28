@@ -43,41 +43,37 @@ export async function logout() {
 
 export function renderAuthGate(container, onSuccess) {
   container.innerHTML = `
-    <div style="min-height:100vh;background:#09090b;display:flex;align-items:center;justify-content:center;padding:16px;">
-      <div style="width:100%;max-width:360px;">
-        <div style="text-align:center;margin-bottom:32px;">
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;letter-spacing:-0.02em;color:#f4f4f5;">
-            BEAR<span style="color:#52525b;">.</span>
+    <div style="min-height:100vh;background:var(--bg-page);display:flex;align-items:center;justify-content:center;padding:16px;">
+      <div style="width:100%;max-width:380px;">
+        <div style="text-align:center;margin-bottom:24px;">
+          <p style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;letter-spacing:-0.02em;color:var(--text-main);">
+            BEAR<span style="color:var(--text-secondary);">.</span>
           </p>
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:10px;letter-spacing:0.15em;text-transform:uppercase;color:#52525b;margin-top:4px;">
-            Secured Admin Console
+          <p style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:4px;">
+            Admin Console Sign In
           </p>
         </div>
 
-        <div style="background:#18181b;border:1px solid #27272a;padding:28px;">
-          <p style="font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#52525b;margin-bottom:20px;">
-            Supabase Cryptographic Authentication
-          </p>
-
-          <div style="margin-bottom:14px;">
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:6px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.04em;text-transform:uppercase;">Admin Email</label>
+        <div class="card" style="padding:28px;box-shadow:0 4px 16px rgba(24,24,27,0.05);">
+          <div style="margin-bottom:16px;">
+            <label for="auth-email" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Admin Email</label>
             <input id="auth-email" type="email" class="admin-input" placeholder="admin@bear.in" autocomplete="email" />
           </div>
 
           <div style="margin-bottom:20px;">
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:6px;font-family:'Space Grotesk',sans-serif;letter-spacing:0.04em;text-transform:uppercase;">Password</label>
+            <label for="auth-password" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Password</label>
             <input id="auth-password" type="password" class="admin-input" placeholder="••••••••" autocomplete="current-password" />
           </div>
 
-          <div id="auth-error" style="display:none;margin-bottom:14px;padding:8px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#f87171;font-size:12px;font-family:'Plus Jakarta Sans',sans-serif;"></div>
+          <div id="auth-error" style="display:none;margin-bottom:14px;padding:10px 12px;border-radius:8px;background:var(--error-bg);border:1px solid #FECACA;color:var(--error-text);font-size:13px;"></div>
 
-          <button id="auth-submit" class="admin-btn primary" style="width:100%;justify-content:center;padding:10px 14px;font-size:12px;">
-            Sign In with Supabase
+          <button id="auth-submit" class="admin-btn primary" style="width:100%;padding:10px 14px;font-size:14px;">
+            Sign In
           </button>
         </div>
 
-        <p style="text-align:center;font-size:11px;color:#3f3f46;margin-top:16px;font-family:'Plus Jakarta Sans',sans-serif;">
-          BEAR Performance Wear · Cryptographic Role Verification
+        <p style="text-align:center;font-size:12px;color:var(--text-secondary);margin-top:16px;">
+          BEAR &amp; SOW · Store Administration
         </p>
       </div>
     </div>
