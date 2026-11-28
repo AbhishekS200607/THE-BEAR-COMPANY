@@ -13,7 +13,7 @@
     },
     {
       "path": "/api/v1/cron/release-expired-reservations",
-      "schedule": "*/15 * * * *"
+      "schedule": "5 0 * * *"
     }
   ]
 }
