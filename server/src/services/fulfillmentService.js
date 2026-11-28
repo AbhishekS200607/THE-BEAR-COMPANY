@@ -215,7 +215,7 @@ export async function getFulfillmentData(filters = {}) {
       customerPhone: o.customer_phone,
       shippingAddress: addressParts.join(', '),
       totalAmount: (o.total_paise || 0) / 100,
-      carrierName: o.carrier_name || 'Pan-India Express Air',
+      carrierName: o.carrier_name || null,
       trackingNumber: o.tracking_number || null,
       trackingUrl: o.tracking_url || null,
       adminNotes: o.admin_notes || null,
@@ -497,8 +497,8 @@ export async function renderBatchPackingSlipsHtml(orderIds = []) {
         <div class="meta-box">
           <div class="order-ref">${o.order_number}</div>
           <div>Date: ${new Date(o.created_at).toLocaleDateString('en-IN')}</div>
-          <div>Logistics: <strong>${o.carrier_name || 'Pan-India Express Air'}</strong></div>
-          ${o.tracking_number ? `<div>AWB: <strong>${o.tracking_number}</strong></div>` : ''}
+          <div>Courier: <strong>${o.carrier_name || 'Pending Assignment'}</strong></div>
+          ${o.tracking_number ? `<div>Consignment: <strong>${o.tracking_number}</strong></div>` : ''}
         </div>
       </div>
 
@@ -511,11 +511,10 @@ export async function renderBatchPackingSlipsHtml(orderIds = []) {
           <div>${o.delivery_city || ''}, ${o.delivery_state || ''} - <strong>${o.delivery_pincode || ''}</strong></div>
         </div>
         <div>
-          <div class="address-title">Warehouse Origin</div>
-          <div style="font-weight: bold;">BEAR Performance Logistics Hub</div>
-          <div>Express Dispatch Dock #04</div>
-          <div>Bengaluru Central Logistics Gateway, KA - 560001</div>
-          <div>Contact: dispatch@bear.in</div>
+          <div class="address-title">Business Location</div>
+          <div style="font-weight: bold;">BEAR / SOW</div>
+          <div>Ambalapuzha, Alappuzha</div>
+          <div>Kerala, India — 688561</div>
         </div>
       </div>
 

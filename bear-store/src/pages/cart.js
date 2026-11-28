@@ -1,10 +1,8 @@
 import { getCart, getCartTotal, removeFromCart, updateCartQty, subscribe, getMode } from '../state/store.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { renderEmptyIllustration } from '../components/emptyState.js';
-import { products } from '../data/products.js';
+import { getAllActiveProducts } from '../services/productService.js';
 import { createProductCard } from '../components/productCard.js';
-
-const FREE_SHIPPING_THRESHOLD = 1999;
 
 function makePlaceholderSVG(name, mode = 'bear') {
   const bg = mode === 'sow' ? '#EFE7DF' : '#F0F0EE';
@@ -16,19 +14,22 @@ function makePlaceholderSVG(name, mode = 'bear') {
 export function render(container) {
   const page = document.createElement('div');
   page.className = 'w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-gutter-desktop pt-20 md:pt-24 pb-32';
+  let activeProducts = [];
+  getAllActiveProducts().then((list) => {
+    activeProducts = list || [];
+    buildPage();
+  }).catch(() => {});
 
   function buildPage() {
     const cart = getCart();
     const total = getCartTotal();
     const mode = getMode();
-    const progressPct = Math.min(100, Math.round((total / FREE_SHIPPING_THRESHOLD) * 100));
-    const amountAway = FREE_SHIPPING_THRESHOLD - total;
 
-    // Filter recommended products (products from the same mode not currently in cart)
+    // Filter recommended products from active live catalogue (exclude Coming Soon from quick-upsell if desired, or show active)
     const cartProductIds = new Set(cart.map((i) => i.id));
-    let recommendations = products.filter((p) => p.mode === mode && !cartProductIds.has(p.id));
+    let recommendations = activeProducts.filter((p) => p.mode === mode && !cartProductIds.has(p.id));
     if (recommendations.length < 4) {
-      recommendations = products.filter((p) => !cartProductIds.has(p.id));
+      recommendations = activeProducts.filter((p) => !cartProductIds.has(p.id));
     }
     const displayedRecommendations = recommendations.slice(0, 4);
 
@@ -47,21 +48,9 @@ export function render(container) {
           : `
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div class="lg:col-span-8 flex flex-col gap-4">
-                <!-- Free Shipping Upsell Banner (Item 12) -->
-                <div class="p-4 bg-zinc-50 rounded-xl border border-zinc-200 text-xs">
-                  <div class="flex items-center justify-between mb-1.5 font-headline">
-                    <span class="text-xs font-bold text-zinc-800">
-                      ${
-                        amountAway > 0
-                          ? `Add <strong class="text-black font-black">${formatCurrency(amountAway)}</strong> more for Free Air Express Delivery`
-                          : `🎉 <strong class="text-emerald-700 font-bold uppercase">Free Pan-India Air Express Delivery Unlocked!</strong>`
-                      }
-                    </span>
-                    <span class="text-[11px] font-bold text-zinc-400 font-mono">${progressPct}%</span>
-                  </div>
-                  <div class="w-full h-2 bg-zinc-200 rounded-full overflow-hidden">
-                    <div class="h-full bg-black rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
-                  </div>
+                <!-- Shipping Notice -->
+                <div class="p-4 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-600 leading-relaxed">
+                  We ship through standard courier partners such as DTDC. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp. Tracking details are shared after dispatch.
                 </div>
 
                 <!-- Items List -->
@@ -110,12 +99,12 @@ export function render(container) {
                       <span class="text-zinc-950 font-bold font-headline">${formatCurrency(total)}</span>
                     </div>
                     <div class="flex justify-between">
-                      <span>Pan-India Priority Air</span>
-                      <span class="text-emerald-700 font-bold uppercase text-[11px]">FREE (₹0)</span>
+                      <span>Shipping (DTDC / Standard Courier)</span>
+                      <span class="text-zinc-700 font-semibold text-[11px]">Pending · Confirmed on WhatsApp</span>
                     </div>
                   </div>
                   <div class="flex justify-between items-baseline pt-3 border-t border-zinc-200 mb-6">
-                    <span class="font-headline text-sm uppercase font-bold text-zinc-950">Total Amount</span>
+                    <span class="font-headline text-sm uppercase font-bold text-zinc-950">Items Subtotal</span>
                     <span class="font-headline text-xl font-bold text-zinc-950">${formatCurrency(total)}</span>
                   </div>
                   <a href="#checkout" class="w-full py-3.5 rounded-full bg-black text-white text-xs font-bold uppercase font-headline tracking-wider hover:bg-zinc-800 transition-colors flex items-center justify-center gap-2 shadow-md no-underline">

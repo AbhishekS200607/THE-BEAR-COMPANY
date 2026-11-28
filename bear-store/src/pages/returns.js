@@ -29,8 +29,8 @@ export function render(container) {
 
       <div class="p-5 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
         <div class="w-8 h-8 rounded-full bg-black text-white font-headline text-xs font-bold flex items-center justify-center mb-3">3</div>
-        <h3 class="font-headline text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-900 mb-1">Immediate Dispatch</h3>
-        <p class="text-xs text-zinc-500 leading-relaxed">Your replacement piece is dispatched within 24 hours via express air delivery.</p>
+        <h3 class="font-headline text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-900 mb-1">Replacement Dispatch</h3>
+        <p class="text-xs text-zinc-500 leading-relaxed">Once confirmed and inspected, your replacement piece is dispatched via our standard courier partner and tracking is shared on WhatsApp.</p>
       </div>
     </div>
 
@@ -83,7 +83,7 @@ export function render(container) {
 
       <div id="swap-success" class="mt-4 p-4 rounded-none sm:rounded-sm bg-green-50 border border-green-200 hidden">
         <p class="font-headline text-xs font-bold text-green-900 uppercase">Swap Request Registered!</p>
-        <p class="text-xs text-green-800 mt-1">Our courier will contact you within 24 hours for doorstep pickup. Your replacement piece has been reserved in our fulfillment hub.</p>
+        <p class="text-xs text-green-800 mt-1">Our store team will follow up with you on WhatsApp to confirm pickup or return instructions.</p>
       </div>
     </div>
 
@@ -92,7 +92,7 @@ export function render(container) {
       <h3 class="font-headline text-xs font-bold uppercase tracking-wider text-zinc-900">Exchange Guidelines</h3>
       <p>• Items must be unwashed, unworn, and have all original brand tags and inner labels intact.</p>
       <p>• For hygiene safety, compression baselayers and sports bras must be tried on over clean undergarments with safety strips unpeeled.</p>
-      <p>• Full refunds to original payment method or UPI are processed within 48 hours of return inspection.</p>
+      <p>• Approved refunds are coordinated directly via WhatsApp after return inspection.</p>
     </div>
   `;
 

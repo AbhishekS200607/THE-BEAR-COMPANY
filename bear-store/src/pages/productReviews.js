@@ -313,7 +313,7 @@ export async function render(container) {
   function renderReviewCard(r) {
     const mine = isMyReview(r.id);
     const dateStr = r.date || (r.created_at || r.createdAt ? new Date(r.created_at || r.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recently');
-    const isVer = r.isVerified !== undefined ? r.isVerified : (r.verified !== undefined ? r.verified : true);
+    const isVer = r.isVerified === true || r.verified === true;
 
     return `
       <div class="p-6 rounded-xl border ${mine ? 'border-zinc-900 bg-zinc-50/70 shadow-xs' : 'border-zinc-200 bg-white shadow-2xs'} flex flex-col justify-between transition-all" data-id="${r.id}">

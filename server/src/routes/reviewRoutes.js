@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
+import { optionalAuth } from '../middleware/auth.js';
+import { supabaseAdmin } from '../config/supabase.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import {
   getStoredReviews,
@@ -19,7 +21,7 @@ const createReviewSchema = {
     author: z.string().trim().min(1).default('Athlete'),
     rating: z.coerce.number().int().min(1).max(5).default(5),
     fit: z.string().trim().optional().default('True to Size'),
-    title: z.string().trim().optional().default('Verified Athlete Review'),
+    title: z.string().trim().max(150).optional().default(''),
     comment: z.string().trim().min(1).default('Verified athletic fit.'),
   }),
 };
@@ -88,9 +90,23 @@ router.get('/', (req, res, next) => {
 });
 
 // POST /api/v1/reviews (Storefront Customer Submission)
-router.post('/', validate(createReviewSchema), (req, res, next) => {
+router.post('/', optionalAuth, validate(createReviewSchema), async (req, res, next) => {
   try {
     const { productId, productName, author, rating, fit, title, comment } = req.body;
+
+    // Verify qualifying non-cancelled purchase only when authenticated
+    let verifiedPurchase = false;
+    if (req.user?.id && productId && /^[0-9a-f-]{36}$/i.test(productId)) {
+      const { data: orders } = await supabaseAdmin
+        .from('orders')
+        .select('id, status, order_items(variant_id, product_variants(product_id))')
+        .eq('profile_id', req.user.id)
+        .neq('status', 'cancelled')
+        .limit(50);
+      verifiedPurchase = (orders || []).some((o) =>
+        (o.order_items || []).some((oi) => oi.product_variants?.product_id === productId)
+      );
+    }
 
     const review = createStoredReview({
       productId,
@@ -100,8 +116,8 @@ router.post('/', validate(createReviewSchema), (req, res, next) => {
       fit: fit || 'True to Size',
       title,
       comment,
-      isVerified: true,
-      isPublished: true, // auto-published verified athlete review
+      isVerified: verifiedPurchase,
+      isPublished: true,
     });
 
     // Re-calculate updated metrics for this product
@@ -111,7 +127,7 @@ router.post('/', validate(createReviewSchema), (req, res, next) => {
     return successResponse(res, {
       review,
       metrics,
-    }, 201, 'Thank you! Your verified athlete review has been published.');
+    }, 201, 'Thank you! Your review has been published.');
   } catch (err) {
     return next(err);
   }

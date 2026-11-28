@@ -2,7 +2,7 @@ import { getMode, setMode, getCartCount, subscribe, setState } from '../state/st
 import { API_V1 } from '../config/api.js';
 
 let promoMessages = [
-  'COMPLIMENTARY EXPRESS AIR SHIPPING ACROSS INDIA (₹0)',
+  'STANDARD COURIER SHIPPING (DTDC & PARTNERS) — CONFIRMED ON WHATSAPP',
   'USE CODE BEAR10 FOR 10% OFF YOUR FIRST DROP',
   'ORDER & TRACK DIRECT VIA WHATSAPP: +91 96052 10198',
 ];

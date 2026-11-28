@@ -38,9 +38,9 @@ export function render(container) {
     },
     {
       icon: 'location_on',
-      label: 'Design & Fulfillment Hub',
-      value: 'Alappuzha, Kerala — India',
-      sub: 'Not open for walk-ins · Dispatch & design only',
+      label: 'Business Location',
+      value: 'Ambalapuzha, Alappuzha, Kerala, India — 688561',
+      sub: 'Not open for walk-in visits or in-person returns',
       href: null,
       cta: null,
       external: false,

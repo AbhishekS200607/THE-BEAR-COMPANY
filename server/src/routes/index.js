@@ -7,7 +7,8 @@ import adminRoutes from './adminRoutes.js';
 import authRoutes from './authRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import cronRoutes from './cronRoutes.js';
-import { getStoredPromotions } from '../services/storePersistence.js';
+import pincodeRoutes from './pincodeRoutes.js';
+import { fetchStoredPromotions } from '../services/storePersistence.js';
 import { successResponse } from '../utils/response.js';
 
 const router = Router();
@@ -22,10 +23,14 @@ router.get('/health', (req, res) => {
 });
 
 // Public promotions endpoint
-router.get('/promotions', (req, res) => {
-  const promos = getStoredPromotions();
-  res.set('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
-  return successResponse(res, promos);
+router.get('/promotions', async (req, res, next) => {
+  try {
+    const promos = await fetchStoredPromotions();
+    res.set('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
+    return successResponse(res, promos);
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // Mount modules
@@ -37,6 +42,7 @@ router.use('/customer', customerRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/admin', adminRoutes);
 router.use('/cron', cronRoutes);
+router.use('/pincodes', pincodeRoutes);
 
 export default router;
 

@@ -101,7 +101,7 @@ async function router(options = {}) {
       const mode = getMode();
       setPageMeta({
         title: mode === 'sow' ? 'SOW. by BEAR — Women\'s Luxury Activewear' : 'BEAR. — Built For More',
-        description: 'Engineered activewear, oversized technical tees, and seamless training essentials. Pan-India express delivery.',
+        description: 'Engineered activewear, oversized tees, and training essentials. WhatsApp-assisted ordering and standard courier delivery.',
       });
       const { render } = await import('./pages/home.js');
       currentRouteCleanup = await render(pageContainer) || null;
@@ -153,7 +153,7 @@ async function router(options = {}) {
       const { render } = await import('./pages/cart.js');
       currentRouteCleanup = render(pageContainer) || null;
     } else if (path === 'checkout') {
-      setPageMeta({ title: 'BEAR. — Checkout', description: 'Complete your pan-India delivery details and order via WhatsApp verification.' });
+      setPageMeta({ title: 'BEAR. — Checkout', description: 'Complete your delivery details and submit your order via our WhatsApp-assisted flow.' });
       const { render } = await import('./pages/checkout.js');
       await render(pageContainer);
     } else if (path === 'auth' || path === 'login' || path === 'signup') {
@@ -174,12 +174,12 @@ async function router(options = {}) {
       const { render } = await import('./pages/faq.js');
       render(pageContainer);
     } else if (path === 'product-reviews') {
-      setPageMeta({ title: 'BEAR. — Verified Athlete Reviews', description: 'Read verified customer and athlete reviews across fit, durability, and performance.' });
+      setPageMeta({ title: 'BEAR. — Customer Reviews', description: 'Read customer reviews across fit, comfort, and daily training.' });
       showPageSkeleton();
       const { render } = await import('./pages/productReviews.js');
       currentRouteCleanup = (await render(pageContainer)) || null;
     } else if (path === 'track-order') {
-      setPageMeta({ title: 'BEAR. — Track Shipment & PIN Serviceability', description: 'Live pan-India express air logistics and pin code transit tracker.' });
+      setPageMeta({ title: 'BEAR. — Track Order & PIN Format Check', description: 'Look up your order status, courier tracking details, and validate your 6-digit PIN code.' });
       showPageSkeleton();
       const { render } = await import('./pages/trackOrder.js');
       render(pageContainer);

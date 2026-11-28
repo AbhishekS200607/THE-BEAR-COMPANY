@@ -23,7 +23,7 @@ export function generateWhatsAppHandoff(order) {
     ),
     ``,
     `*Total Due:* ₹${((order.total_paise || 0) / 100).toLocaleString('en-IN')}`,
-    `*Shipping:* FREE (Complimentary Delivery)`,
+    `*Shipping:* Standard Courier (DTDC / Partner) — Confirmed on WhatsApp`,
     ``,
     `Please confirm my order and share dispatch tracking details.`,
   ];

@@ -47,19 +47,19 @@ export async function renderSettings(container) {
         </div>
       </div>
 
-      <!-- Logistics Invariants -->
+      <!-- Business Location & Order Flow -->
       <div class="card" style="padding:20px;">
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;margin-bottom:14px;">Logistics & Pan-India Pricing Invariants</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:#f4f4f5;margin-bottom:14px;">Business Location &amp; Order Flow</p>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Default Delivery Fee</label>
-            <input type="text" class="admin-input" value="FREE (₹0 Pan-India Express)" readonly style="opacity:0.8;cursor:not-allowed;" />
+            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Business Location</label>
+            <input type="text" class="admin-input" value="Ambalapuzha, Alappuzha, Kerala, India — 688561" readonly style="opacity:0.8;cursor:not-allowed;" />
           </div>
           <div>
-            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Stock Reservation Expiry Duration</label>
-            <input id="set-expiry" type="text" class="admin-input" value="${settings.reservationExpiryMinutes || 120} Minutes" readonly style="opacity:0.8;cursor:not-allowed;" />
-            <p style="font-size:10px;color:#52525b;margin-top:2px;">Handled automatically by background reservation worker.</p>
+            <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Shipping &amp; Stock Reservation Expiry</label>
+            <input id="set-expiry" type="text" class="admin-input" value="Standard Courier (DTDC) · ${settings.reservationExpiryMinutes || 120}m Reservation" readonly style="opacity:0.8;cursor:not-allowed;" />
+            <p style="font-size:10px;color:#52525b;margin-top:2px;">Shipping charges confirmed on WhatsApp; reservations swept every 60s.</p>
           </div>
         </div>
       </div>

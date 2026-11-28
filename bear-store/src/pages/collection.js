@@ -6,7 +6,9 @@ import { skeletonCollection } from '../utils/skeletons.js';
 
 export async function render(container) {
   let mode = getMode();
-  let selectedCategory = 'all';
+  const hashQuery = (window.location.hash || '').split('?')[1] || '';
+  const initialCat = new URLSearchParams(hashQuery).get('category');
+  let selectedCategory = initialCat ? initialCat.toLowerCase().trim() : 'all';
   let selectedSizes = [];
   let selectedColours = [];
   let sortOrder = 'featured';
@@ -28,9 +30,16 @@ export async function render(container) {
 
     if (selectedCategory !== 'all') {
       filtered = filtered.filter((p) => {
-        const cat = p.category.toLowerCase();
+        const cat = (p.category || '').toLowerCase();
+        const nameLower = (p.name || '').toLowerCase();
         if (selectedCategory === 't-shirts') return cat.includes('t-shirt') || cat.includes('tee');
-        if (selectedCategory === 'tops') return cat.includes('tank') || cat.includes('bra') || cat.includes('top');
+        if (selectedCategory === 'oversized') return nameLower.includes('oversized') || cat.includes('oversized');
+        if (selectedCategory === 'graphic') {
+          return nameLower.includes('warrior') || nameLower.includes('progress') || nameLower.includes('mascot') || nameLower.includes('24/7') || nameLower.includes('ringer');
+        }
+        if (selectedCategory === 'tops' || selectedCategory === 'tank tops' || selectedCategory === 'vests') {
+          return cat.includes('tank') || cat.includes('bra') || cat.includes('top') || nameLower.includes('vest');
+        }
         if (selectedCategory === 'shorts') return cat.includes('short');
         if (selectedCategory === 'joggers') return cat.includes('jogger') || cat.includes('pant') || cat.includes('tight');
         return cat.includes(selectedCategory);

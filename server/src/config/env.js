@@ -9,7 +9,7 @@ dotenv.config();
 
 const envSchema = z.object({
   PORT: z.union([z.string(), z.number()]).default('4000').transform((v) => parseInt(String(v), 10)),
-  NODE_ENV: z.string().default('production'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   CORS_ORIGIN: z.string().default('*'),
   SUPABASE_URL: z.string().default('https://flxccuowqflxtwtynvml.supabase.co'),
   SUPABASE_ANON_KEY: z.string().default(''),

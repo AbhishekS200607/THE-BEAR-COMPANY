@@ -3,6 +3,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { supabaseAdmin } from '../config/supabase.js';
+import { env } from '../config/env.js';
+
+const IS_PRODUCTION = env.NODE_ENV === 'production';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '../data');
@@ -14,6 +17,9 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 
 function safeReadJson(filePath, defaultData) {
+  if (IS_PRODUCTION) {
+    return defaultData;
+  }
   try {
     if (fs.existsSync(filePath)) {
       const raw = fs.readFileSync(filePath, 'utf-8');
@@ -27,12 +33,15 @@ function safeReadJson(filePath, defaultData) {
 }
 
 function safeWriteJson(filePath, data) {
+  if (IS_PRODUCTION) {
+    return;
+  }
   try {
     const tmpPath = `${filePath}.tmp`;
     fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
     fs.renameSync(tmpPath, filePath);
   } catch (err) {
-    // Non-blocking fallback write error
+    console.error(`[storePersistence] Failed writing ${filePath}:`, err.message);
   }
 }
 
@@ -180,32 +189,65 @@ export function getStoredCoupons() {
   return cachedCoupons;
 }
 
-export function saveStoredCoupons(coupons) {
-  cachedCoupons = coupons.map(normalizeCoupon);
-  safeWriteJson(COUPONS_FILE, cachedCoupons);
-
-  // Asynchronously persist to Supabase using supabaseAdmin
+export async function fetchStoredCoupons() {
   if (supabaseAdmin) {
-    (async () => {
-      try {
-        const rows = cachedCoupons.map(toCouponRow);
-        if (rows.length > 0) {
-          await supabaseAdmin.from('coupons').upsert(rows, { onConflict: 'code' });
-        }
-      } catch (err) {
-        console.error('[storePersistence] Supabase coupon sync error:', err.message);
-      }
-    })();
+    const { data, error } = await supabaseAdmin
+      .from('coupons')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      if (IS_PRODUCTION) throw new Error(`Failed to fetch coupons from database: ${error.message}`);
+      console.warn('[storePersistence] Supabase coupons fetch error, using local dev cache:', error.message);
+    } else if (Array.isArray(data)) {
+      cachedCoupons = data.map(normalizeCoupon);
+      return cachedCoupons;
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
   }
-
   return cachedCoupons;
 }
 
-export function validateCouponCode(code, cartTotal) {
+export async function saveStoredCoupons(coupons) {
+  const normalized = coupons.map(normalizeCoupon);
+
+  if (supabaseAdmin) {
+    const rows = normalized.map(toCouponRow);
+    if (rows.length > 0) {
+      const { error } = await supabaseAdmin.from('coupons').upsert(rows, { onConflict: 'code' });
+      if (error) {
+        throw new Error(`Failed to persist coupons to database: ${error.message}`);
+      }
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+
+  cachedCoupons = normalized;
+  safeWriteJson(COUPONS_FILE, cachedCoupons);
+  return cachedCoupons;
+}
+
+export async function deleteStoredCoupon(id) {
+  if (supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('coupons').delete().eq('id', id);
+    if (error) {
+      throw new Error(`Failed to delete coupon from database: ${error.message}`);
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+
+  cachedCoupons = cachedCoupons.filter((c) => c.id !== id);
+  safeWriteJson(COUPONS_FILE, cachedCoupons);
+  return cachedCoupons;
+}
+
+export async function validateCouponCode(code, cartTotal) {
   if (!code || typeof code !== 'string') {
     return { valid: false, message: 'Coupon code required' };
   }
-  const coupons = getStoredCoupons();
+  const coupons = await fetchStoredCoupons();
   const c = coupons.find((x) => x.code.toUpperCase() === code.trim().toUpperCase());
   if (!c || (!c.isActive && !c.is_active)) {
     return { valid: false, message: 'Invalid or inactive coupon code' };
@@ -304,14 +346,14 @@ const DEFAULT_PROMOTIONS = {
   announcement_bar: {
     enabled: true,
     messages: [
-      'COMPLIMENTARY EXPRESS AIR SHIPPING ACROSS INDIA (₹0)',
+      'STANDARD COURIER SHIPPING (DTDC & PARTNERS) — CONFIRMED ON WHATSAPP',
       'USE CODE BEAR10 FOR 10% OFF YOUR FIRST DROP',
-      'SOW WOMEN’S SCULPT COLLECTION NOW LIVE',
+      'ORDER & TRACK VIA WHATSAPP: +91 96052 10198',
     ],
   },
   hero_banner: {
-    bear_title: 'BUILT FOR DISCIPLINE. 480 GSM HEAVYWEIGHT.',
-    sow_title: 'SCULPTED FOR MOVEMENT. BUTTER-SOFT LUXURY.',
+    bear_title: 'BUILT FOR MORE.',
+    sow_title: 'GOOD THINGS TAKE REPS.',
   },
   popup: {
     enabled: true,
@@ -325,25 +367,44 @@ export function getStoredPromotions() {
   return cachedPromotions;
 }
 
-export function saveStoredPromotions(promotions) {
-  cachedPromotions = { ...cachedPromotions, ...promotions };
-  safeWriteJson(PROMOTIONS_FILE, cachedPromotions);
-
-  // Asynchronously persist to Supabase store_settings using supabaseAdmin
+export async function fetchStoredPromotions() {
   if (supabaseAdmin) {
-    (async () => {
-      try {
-        await supabaseAdmin.from('store_settings').upsert({
-          key: 'promotions',
-          value: cachedPromotions,
-          updated_at: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error('[storePersistence] Supabase promotions sync error:', err.message);
-      }
-    })();
+    const { data, error } = await supabaseAdmin
+      .from('store_settings')
+      .select('value')
+      .eq('key', 'promotions')
+      .maybeSingle();
+    if (error) {
+      if (IS_PRODUCTION) throw new Error(`Failed to fetch promotions from database: ${error.message}`);
+      console.warn('[storePersistence] Supabase promotions fetch error, using local dev cache:', error.message);
+    } else if (data?.value) {
+      cachedPromotions = { ...DEFAULT_PROMOTIONS, ...data.value };
+      return cachedPromotions;
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+  return cachedPromotions;
+}
+
+export async function saveStoredPromotions(promotions) {
+  const merged = { ...cachedPromotions, ...promotions };
+
+  if (supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('store_settings').upsert({
+      key: 'promotions',
+      value: merged,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      throw new Error(`Failed to persist promotions to database: ${error.message}`);
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
   }
 
+  cachedPromotions = merged;
+  safeWriteJson(PROMOTIONS_FILE, cachedPromotions);
   return cachedPromotions;
 }
 
@@ -369,8 +430,28 @@ export function getStoredSettings() {
   return cachedSettings;
 }
 
-export function saveStoredSettings(settings) {
-  const current = getStoredSettings();
+export async function fetchStoredSettings() {
+  if (supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
+      .from('store_settings')
+      .select('value')
+      .eq('key', 'settings')
+      .maybeSingle();
+    if (error) {
+      if (IS_PRODUCTION) throw new Error(`Failed to fetch settings from database: ${error.message}`);
+      console.warn('[storePersistence] Supabase settings fetch error, using local dev cache:', error.message);
+    } else if (data?.value) {
+      cachedSettings = { ...DEFAULT_SETTINGS, ...data.value };
+      return cachedSettings;
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
+  }
+  return cachedSettings;
+}
+
+export async function saveStoredSettings(settings) {
+  const current = await fetchStoredSettings();
   const name = settings.storeName || settings.store_name || current.storeName;
   const whatsapp = settings.whatsappNumber || settings.whatsapp_number || current.whatsappNumber;
   const merged = {
@@ -381,24 +462,22 @@ export function saveStoredSettings(settings) {
     whatsappNumber: whatsapp,
     whatsapp_number: whatsapp,
   };
-  cachedSettings = merged;
-  safeWriteJson(SETTINGS_FILE, merged);
 
-  // Asynchronously persist to Supabase store_settings using supabaseAdmin
   if (supabaseAdmin) {
-    (async () => {
-      try {
-        await supabaseAdmin.from('store_settings').upsert({
-          key: 'settings',
-          value: merged,
-          updated_at: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error('[storePersistence] Supabase settings sync error:', err.message);
-      }
-    })();
+    const { error } = await supabaseAdmin.from('store_settings').upsert({
+      key: 'settings',
+      value: merged,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      throw new Error(`Failed to persist settings to database: ${error.message}`);
+    }
+  } else if (IS_PRODUCTION) {
+    throw new Error('Database client unavailable in production');
   }
 
+  cachedSettings = merged;
+  safeWriteJson(SETTINGS_FILE, merged);
   return merged;
 }
 
@@ -428,17 +507,17 @@ let cachedReviews = safeReadJson(REVIEWS_FILE, DEFAULT_REVIEWS);
 function normalizeReview(r) {
   const pId = resolveProductId(r.product_id || r.productId);
   const isPub = r.isPublished !== undefined ? Boolean(r.isPublished) : (r.is_published !== undefined ? Boolean(r.is_published) : true);
-  const isVer = r.isVerified !== undefined ? Boolean(r.isVerified) : (r.is_verified !== undefined ? Boolean(r.is_verified) : true);
+  const isVer = r.isVerified !== undefined ? Boolean(r.isVerified) : (r.is_verified !== undefined ? Boolean(r.is_verified) : false);
   return {
     id: r.id || crypto.randomUUID(),
     productId: pId,
     product_id: pId,
     productName: r.product_name || r.productName || 'BEAR Garment',
     product_name: r.product_name || r.productName || 'BEAR Garment',
-    author: r.author || 'Anonymous Athlete',
+    author: r.author || 'Anonymous',
     rating: Math.max(1, Math.min(5, Math.round(Number(r.rating) || 5))),
     fit: r.fit || 'True to Size',
-    title: r.title || 'Verified Athlete Review',
+    title: r.title || '',
     comment: r.comment || '',
     isVerified: isVer,
     is_verified: isVer,

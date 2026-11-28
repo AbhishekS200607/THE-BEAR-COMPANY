@@ -9,28 +9,28 @@ export function render(container) {
     {
       title: 'Senior Technical Apparel Designer',
       dept: 'Design Lab',
-      location: 'Bengaluru, India (Onsite)',
+      location: 'Alappuzha, Kerala (Hybrid)',
       type: 'Full-Time',
       desc: 'Lead the architectural patterning of upcoming BEAR men\'s oversized series and SOW women\'s contour collections. Minimum 4 years experience in technical sportswear 3D CAD.'
     },
     {
       title: 'Performance Fabric Technologist',
       dept: 'R&D / Textile Engineering',
-      location: 'Tiruppur / Bengaluru',
+      location: 'Kerala / Remote (India)',
       type: 'Full-Time',
       desc: 'Oversee yarn spinning, circular knitting, and bio-wash formulations. Responsible for shrinkage tolerances, antimicrobial washes, and laboratory fabric stress verifications.'
     },
     {
       title: 'Fullstack / Frontend Engineer (Vite, JS, Fastify)',
       dept: 'Digital Commerce',
-      location: 'Bengaluru or Remote (India)',
+      location: 'Remote (India)',
       type: 'Full-Time',
       desc: 'Build blazing-fast modern shopping experiences with zero bloat, mobile-first performance, headless architecture, and instant WhatsApp checkouts.'
     },
     {
       title: 'Athlete & Field Marketing Specialist',
       dept: 'Brand Growth',
-      location: 'Bengaluru / Mumbai',
+      location: 'Kerala / Remote (India)',
       type: 'Full-Time',
       desc: 'Liaise directly with high-performance coaches, CrossFit affiliates, Hyrox racers, and combat gyms across India. Manage seeding logistics and regional events.'
     }
@@ -114,7 +114,7 @@ export function render(container) {
           </div>
           <div>
             <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1 font-headline">Current City</label>
-            <input type="text" required placeholder="e.g. Bengaluru, Mumbai" class="w-full px-3.5 py-2.5 rounded-none sm:rounded-sm border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black" />
+            <input type="text" required placeholder="e.g. Alappuzha, Kochi, Mumbai" class="w-full px-3.5 py-2.5 rounded-none sm:rounded-sm border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black" />
           </div>
         </div>
 

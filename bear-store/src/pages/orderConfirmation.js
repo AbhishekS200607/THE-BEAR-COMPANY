@@ -1,38 +1,139 @@
 import { getMode } from '../state/store.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
+import { getDemoOrders } from '../services/accountService.js';
+import { API_V1 } from '../config/api.js';
+
+function getOrderRefFromHash() {
+  const hash = window.location.hash || '';
+  const qIdx = hash.indexOf('?');
+  if (qIdx === -1) return null;
+  const params = new URLSearchParams(hash.slice(qIdx + 1));
+  return params.get('ref') || params.get('order') || null;
+}
+
+function readStoredReceipt(ref) {
+  try {
+    // If an explicit reference is in the URL, only return that exact receipt (never fall back to last order)
+    if (ref) {
+      const keyed = sessionStorage.getItem(`bear_order_receipt_${ref}`);
+      return keyed ? JSON.parse(keyed) : null;
+    }
+
+    // Only when URL has no reference, use the last receipt in the browser session
+    const lastRef = sessionStorage.getItem('bear_last_order_ref');
+    if (lastRef) {
+      const keyed = sessionStorage.getItem(`bear_order_receipt_${lastRef}`);
+      if (keyed) return JSON.parse(keyed);
+    }
+    const legacy = sessionStorage.getItem('bear_last_order');
+    if (legacy) return JSON.parse(legacy);
+  } catch { /* ignore */ }
+  return null;
+}
 
 /**
- * Renders the order confirmation page.
- * Accepts an optional `orderData` object; falls back to a demo order if none provided.
+ * Renders the durable order receipt page keyed by actual order reference.
  */
-export function render(container, orderData = null) {
-  const mode  = getMode();
+export async function render(container, orderData = null) {
+  const mode = getMode();
   const isSow = mode === 'sow';
+  const refFromUrl = getOrderRefFromHash();
 
-  // Try to read real order from sessionStorage first
-  if (!orderData) {
+  let order = orderData || readStoredReceipt(refFromUrl);
+
+  // If only an order reference exists (or to sync live status), check stored account orders
+  if (!order && refFromUrl) {
     try {
-      const stored = sessionStorage.getItem('bear_last_order');
-      if (stored) {
-        orderData = JSON.parse(stored);
-        sessionStorage.removeItem('bear_last_order');
+      const orders = await getDemoOrders();
+      const found = orders.find((o) => o.orderNumber === refFromUrl || o.id === refFromUrl);
+      if (found) {
+        order = {
+          id: found.orderNumber || found.id,
+          orderNumber: found.orderNumber || found.id,
+          status: found.status || 'pending_whatsapp',
+          date: found.date || new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
+          items: (found.items || []).map((i) => ({
+            name: i.name,
+            size: i.size || 'M',
+            colour: i.colour || 'Standard',
+            qty: i.quantity || i.qty || 1,
+            price: i.price || 0,
+          })),
+          address: {
+            name: found.details?.fullName || 'Customer',
+            line: found.details?.address || '',
+            city: found.details?.city || '',
+            state: found.details?.state || '',
+            pin: found.details?.pincode || '',
+            mobile: found.details?.mobile || '',
+          },
+          payment: 'WhatsApp-Assisted Order (No Online Payment Gateway)',
+          shipping: 'Pending · Confirmed on WhatsApp',
+          eta: 'Confirmed on WhatsApp',
+          grandTotal: found.total,
+          whatsappUrl: found.whatsappUrl || null,
+        };
       }
     } catch { /* ignore */ }
   }
 
-  // Demo order fallback so the page is always meaningful
-  const order = orderData || {
-    id: `BR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-    date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-    items: [
-      { name: isSow ? 'Sculpt Flex Sports Bra' : 'Heavy Oversized Tee', size: 'M', colour: isSow ? 'Terracotta Clay' : 'Washed Carbon Black', qty: 1, price: isSow ? 1199 : 999 },
-      { name: isSow ? 'Contour High-Rise Tights' : 'Training Shorts',    size: 'S', colour: isSow ? 'Warm Taupe' : 'Graphite',              qty: 1, price: isSow ? 1599 : 1299 },
-    ],
-    address: { name: 'Arjun Sharma', line: '14B, Koramangala 5th Block', city: 'Bengaluru', state: 'Karnataka', pin: '560095' },
-    payment: 'UPI · Google Pay',
-    shipping: 'Free Air Express',
-    eta: '24 – 48 Hours',
-  };
+  // Empty state if no valid order reference exists (never fabricate fictional order details)
+  if (!order || !(order.orderNumber || order.id)) {
+    container.innerHTML = `
+      <div class="w-full max-w-[640px] mx-auto px-4 sm:px-6 pt-24 pb-32 text-center">
+        <div class="w-16 h-16 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center mx-auto mb-4">
+          <span class="material-symbols-outlined text-[30px] text-zinc-400">receipt_long</span>
+        </div>
+        <h1 class="font-headline text-2xl font-extrabold uppercase text-zinc-950 mb-2">${refFromUrl ? 'Receipt Not Found' : 'No Order Receipt Found'}</h1>
+        <p class="text-xs sm:text-sm text-zinc-500 mb-6 max-w-md mx-auto">
+          ${refFromUrl
+            ? `No authorized receipt was found for reference "${refFromUrl}". Track your order using your order number and mobile number.`
+            : `We couldn't find an active order reference in this session. Track an existing order using your order number and mobile number, or continue shopping.`}
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <a href="#track-order" class="px-6 py-3 rounded-full bg-black text-white text-xs font-bold uppercase font-headline no-underline">Track Order</a>
+          <a href="#collection" class="px-6 py-3 rounded-full border border-zinc-300 text-zinc-800 hover:bg-zinc-100 text-xs font-bold uppercase font-headline no-underline">Browse Collection</a>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Sync live status from server if phone is available
+  const orderRef = order.orderNumber || order.id;
+  const phoneForLookup = (order.address?.mobile || order.customerPhone || '').replace(/[^0-9]/g, '').slice(-10);
+  if (orderRef && phoneForLookup.length === 10) {
+    try {
+      const trackRes = await fetch(`${API_V1}/orders/track?orderNumber=${encodeURIComponent(orderRef)}&phone=${encodeURIComponent(phoneForLookup)}`);
+      if (trackRes.ok) {
+        const trackJson = await trackRes.json();
+        if (trackJson.success && trackJson.data?.status) {
+          order.status = trackJson.data.status;
+          try {
+            sessionStorage.setItem(`bear_order_receipt_${orderRef}`, JSON.stringify(order));
+          } catch { /* ignore */ }
+        }
+      }
+    } catch { /* keep cached status on network issue */ }
+  }
+
+  const serverStatus = String(order.status || 'pending_whatsapp').toLowerCase();
+  const isServerConfirmed = ['confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'].includes(serverStatus);
+  const isCancelled = serverStatus === 'cancelled' || serverStatus === 'expired';
+
+  const statusBadgeLabel = isCancelled
+    ? 'CANCELLED / EXPIRED'
+    : (isServerConfirmed ? 'ORDER CONFIRMED' : 'RESERVED — AWAITING STORE CONFIRMATION');
+  const statusHeadline = isCancelled
+    ? 'This Reservation Was Cancelled.'
+    : (isServerConfirmed
+        ? (isSow ? 'Your SOW Drop Is Confirmed.' : 'Your Drop Is Confirmed.')
+        : (isSow ? 'Your SOW Drop Is Reserved.' : 'Your Drop Is Reserved.'));
+  const statusSubcopy = isCancelled
+    ? 'Stock for this reservation has been released. You can place a new order anytime.'
+    : (isServerConfirmed
+        ? 'Our store team has verified your order and queued it for dispatch.'
+        : 'Your stock is reserved. Our store team will update your status to Confirmed once your WhatsApp order message is verified.');
 
   const total    = order.grandTotal ?? order.items.reduce((s, i) => s + i.price * i.qty, 0);
   const discount  = order.discount || 0;
@@ -51,31 +152,36 @@ export function render(container, orderData = null) {
       <div class="w-16 h-16 rounded-full ${accentLight} border-2 ${accentBorder} flex items-center justify-center mx-auto mb-4" style="animation: popIn 0.5s cubic-bezier(0.34,1.56,0.64,1) both">
         <span class="material-symbols-outlined text-[32px] ${accentText}">check_circle</span>
       </div>
-      <p class="font-headline text-xs font-bold uppercase tracking-widest text-zinc-400 mb-1">ORDER CONFIRMED</p>
+      <p class="font-headline text-xs font-bold uppercase tracking-widest ${isCancelled ? 'text-red-600' : (isServerConfirmed ? 'text-emerald-700' : 'text-amber-700')} mb-1">${statusBadgeLabel}</p>
       <h1 class="font-headline text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-zinc-950">
-        ${isSow ? 'Your SOW Drop Is Locked In.' : 'Your Drop Is Locked In.'}
+        ${statusHeadline}
       </h1>
       <p class="text-xs sm:text-sm text-zinc-500 mt-2 max-w-sm mx-auto">
-        ${isSow
-          ? 'Your SOW pieces are being packed with care. Expect a WhatsApp dispatch notification shortly.'
-          : 'Your BEAR gear is being packed and dispatched. You\'ll receive a WhatsApp tracking link soon.'}
+        ${statusSubcopy}
       </p>
 
       <!-- Order ID Badge -->
       <div class="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-full ${accentLight} border font-mono text-xs font-bold text-zinc-700">
         <span class="material-symbols-outlined text-[14px] ${accentText}">tag</span>
-        <span>Order ${order.id}</span>
+        <span>Order ${orderRef}</span>
         <span class="text-zinc-400">·</span>
         <span class="text-zinc-500 font-normal">${order.date}</span>
       </div>
+      ${order.whatsappUrl && !isServerConfirmed && !isCancelled ? `
+      <div class="mt-4">
+        <a href="${order.whatsappUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#25D366] hover:bg-[#20ba59] text-white text-xs font-bold uppercase font-headline no-underline shadow-xs">
+          <span>Open WhatsApp Order Message</span>
+        </a>
+      </div>
+      ` : ''}
     </div>
 
-    <!-- ETA Banner -->
+    <!-- Delivery Info Banner -->
     <div class="flex items-center gap-3 p-4 rounded-none sm:rounded-sm ${accentLight} border mb-8">
-      <span class="material-symbols-outlined text-[22px] text-emerald-600 shrink-0">local_shipping</span>
+      <span class="material-symbols-outlined text-[22px] text-zinc-700 shrink-0">local_shipping</span>
       <div class="flex-1 min-w-0">
-        <p class="font-headline text-xs font-bold uppercase tracking-wider text-zinc-950">Estimated Delivery: <span class="text-emerald-700">${order.eta}</span></p>
-        <p class="text-[11px] text-zinc-500 mt-0.5">Pan-India Air Express · ${order.shipping} · You'll receive a live tracking link on WhatsApp</p>
+        <p class="font-headline text-xs font-bold uppercase tracking-wider text-zinc-950">Delivery &amp; Shipping: <span class="text-zinc-700">${order.eta || 'Confirmed on WhatsApp'}</span></p>
+        <p class="text-[11px] text-zinc-500 mt-0.5">We ship through standard courier partners such as DTDC. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp. Tracking details are shared after dispatch.</p>
       </div>
       <a href="#track-order" class="shrink-0 px-3 py-1.5 rounded-full border border-zinc-300 text-zinc-700 font-headline text-[11px] font-bold uppercase tracking-wider hover:border-black hover:text-black transition-colors">
         Track
@@ -116,11 +222,11 @@ export function render(container, orderData = null) {
           <span class="font-bold">-${formatCurrency(discount)}</span>
         </div>` : ''}
         <div class="flex justify-between text-zinc-600">
-          <span>Shipping</span>
-          <span class="font-bold text-emerald-700 uppercase text-[11px]">FREE</span>
+          <span>Shipping (DTDC / Standard Courier)</span>
+          <span class="font-semibold text-zinc-700 text-[11px]">${typeof order.shippingFee === 'number' && order.shippingFee > 0 ? formatCurrency(order.shippingFee) : 'Pending · Confirmed on WhatsApp'}</span>
         </div>
         <div class="flex justify-between font-headline font-extrabold text-sm text-zinc-950 pt-2 border-t border-zinc-100">
-          <span>Total Paid</span>
+          <span>${typeof order.shippingFee === 'number' && order.shippingFee > 0 ? 'Order Total' : 'Items Subtotal'}</span>
           <span>${formatCurrency(total)}</span>
         </div>
       </div>
@@ -139,14 +245,14 @@ export function render(container, orderData = null) {
 
       <div class="bg-white border border-zinc-200 rounded-none sm:rounded-sm p-5">
         <div class="flex items-center gap-2 mb-3">
-          <span class="material-symbols-outlined text-[16px] text-zinc-400">payments</span>
-          <h3 class="font-headline text-[11px] font-bold uppercase tracking-wider text-zinc-500">Payment Method</h3>
+          <span class="material-symbols-outlined text-[16px] text-zinc-400">chat</span>
+          <h3 class="font-headline text-[11px] font-bold uppercase tracking-wider text-zinc-500">Order &amp; Payment Flow</h3>
         </div>
-        <p class="font-headline text-xs font-bold text-zinc-950">${order.payment}</p>
-        <p class="text-xs text-zinc-600 mt-0.5">Payment verified · Encrypted checkout</p>
+        <p class="font-headline text-xs font-bold text-zinc-950">${order.payment || 'WhatsApp-Assisted Order'}</p>
+        <p class="text-xs text-zinc-600 mt-0.5">${isServerConfirmed ? 'Confirmed by store team. No online payment gateway used.' : 'Awaiting store confirmation on WhatsApp. No online payment gateway.'}</p>
         <div class="flex items-center gap-1 mt-2">
-          <span class="material-symbols-outlined text-[13px] text-emerald-600">shield</span>
-          <span class="text-[11px] text-emerald-700 font-bold">Secure · Confirmed</span>
+          <span class="material-symbols-outlined text-[13px] ${isServerConfirmed ? 'text-emerald-600' : 'text-amber-600'}">${isServerConfirmed ? 'check_circle' : 'schedule'}</span>
+          <span class="text-[11px] ${isServerConfirmed ? 'text-emerald-700' : 'text-amber-700'} font-bold">${isServerConfirmed ? 'Store Confirmed' : 'Awaiting Store Confirmation'}</span>
         </div>
       </div>
     </div>
@@ -159,9 +265,9 @@ export function render(container, orderData = null) {
       </div>
       <div class="space-y-4">
         ${[
-          { step: '01', icon: 'inventory_2',    title: 'Packing & QC',         desc: 'Your order is being quality-checked and packed in tamper-proof waterproof mailers.' },
-          { step: '02', icon: 'local_shipping', title: 'Dispatch Notification', desc: 'You\'ll receive a WhatsApp message with your live courier tracking link.' },
-          { step: '03', icon: 'door_front',     title: 'Doorstep Delivery',    desc: 'Your drop arrives within the estimated window. Reschedule anytime via WhatsApp.' },
+          { step: '01', icon: 'chat',           title: 'WhatsApp Confirmation', desc: 'We confirm delivery availability, shipping charges, and timing for your PIN code on WhatsApp.' },
+          { step: '02', icon: 'inventory_2',    title: 'Packing & Dispatch',    desc: 'Once confirmed, your order is packed and handed over to a standard courier partner such as DTDC.' },
+          { step: '03', icon: 'local_shipping', title: 'Courier Tracking',      desc: 'Tracking details and consignment number are shared after dispatch on WhatsApp and Track Order.' },
         ].map(s => `
           <div class="flex items-start gap-3">
             <div class="w-8 h-8 rounded-full ${accentLight} border flex items-center justify-center shrink-0">

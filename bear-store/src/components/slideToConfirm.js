@@ -56,6 +56,7 @@ export function createSlideToConfirm({
   let currentX = 0;
   let maxSlide = 0;
   let isConfirmed = false;
+  let isSubmitting = false;
 
   function calculateMaxSlide() {
     const trackWidth = track.clientWidth;
@@ -76,7 +77,19 @@ export function createSlideToConfirm({
 
   function resetSlider() {
     isDragging = false;
+    isSubmitting = false;
+    isConfirmed = false;
     currentX = 0;
+    thumb.className = `relative z-10 w-11 h-11 ${thumbBg} rounded-full flex items-center justify-center shadow-md cursor-grab active:cursor-grabbing transition-transform duration-75 touch-none shrink-0`;
+    iconEl.className = 'material-symbols-outlined text-[20px] font-bold text-zinc-900 select-none';
+    iconEl.textContent = 'arrow_forward';
+    labelEl.innerHTML = `
+      <span class="font-headline text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+        <span>${label}</span>
+        <span class="material-symbols-outlined text-[15px] animate-pulse">chevron_right</span>
+      </span>
+    `;
+    track.setAttribute('aria-disabled', 'false');
     thumb.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)';
     progress.style.transition = 'width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)';
     updatePosition(0);
@@ -87,15 +100,45 @@ export function createSlideToConfirm({
     }, 250);
   }
 
-  function confirmSlider() {
-    isConfirmed = true;
+  async function confirmSlider() {
+    if (isSubmitting || isConfirmed) return;
+    isSubmitting = true;
     isDragging = false;
     currentX = maxSlide;
     thumb.style.transition = 'transform 0.15s ease-out';
     progress.style.transition = 'width 0.15s ease-out';
     updatePosition(maxSlide);
+    track.setAttribute('aria-disabled', 'true');
 
-    // Visual confirmed state
+    // Visual submitting state while awaiting server API
+    thumb.className = `relative z-10 w-11 h-11 bg-zinc-700 text-white rounded-full flex items-center justify-center shadow-md transition-all shrink-0 cursor-wait`;
+    iconEl.className = 'w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin';
+    iconEl.textContent = '';
+
+    labelEl.innerHTML = `
+      <span class="font-headline text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+        <span>PLACING ORDER...</span>
+      </span>
+    `;
+    labelEl.style.opacity = '1';
+
+    let ok = false;
+    try {
+      const result = await onConfirm();
+      ok = result !== false;
+    } catch {
+      ok = false;
+    }
+
+    if (!ok) {
+      resetSlider();
+      return;
+    }
+
+    isSubmitting = false;
+    isConfirmed = true;
+
+    // Visual confirmed state only after server succeeds
     thumb.className = `relative z-10 w-11 h-11 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md transition-all shrink-0`;
     iconEl.className = 'material-symbols-outlined text-[20px] font-bold text-white';
     iconEl.textContent = 'check';
@@ -108,7 +151,6 @@ export function createSlideToConfirm({
     `;
     labelEl.style.opacity = '1';
 
-    // Haptic feedback if supported
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate([40, 60, 40]);
@@ -117,20 +159,16 @@ export function createSlideToConfirm({
       }
     }
 
-    // Trigger monochrome particle burst
     try {
       triggerOrderConfetti();
     } catch {}
-
-    // Trigger action
-    onConfirm();
   }
 
   // ── TOUCH EVENT LISTENERS (Mobile Native Touch) ─────────────
   thumb.addEventListener(
     'touchstart',
     (e) => {
-      if (isConfirmed) return;
+      if (isConfirmed || isSubmitting) return;
       if (!validate()) {
         resetSlider();
         return;
@@ -185,7 +223,7 @@ export function createSlideToConfirm({
 
   // ── POINTER / MOUSE EVENT LISTENERS (Desktop / Emulators) ───
   thumb.addEventListener('pointerdown', (e) => {
-    if (isConfirmed) return;
+    if (isConfirmed || isSubmitting) return;
     if (e.pointerType === 'touch') return; // Handled by touch listeners
     if (!validate()) {
       resetSlider();
@@ -229,7 +267,7 @@ export function createSlideToConfirm({
 
   // Track click to snap/slide if clicked near right edge
   track.addEventListener('click', (e) => {
-    if (isConfirmed) return;
+    if (isConfirmed || isSubmitting) return;
     if (e.target === thumb || thumb.contains(e.target)) return;
     calculateMaxSlide();
     const rect = track.getBoundingClientRect();

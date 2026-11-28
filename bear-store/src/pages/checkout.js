@@ -1,7 +1,9 @@
 import { getCart, getCartTotal, setState, getMode } from '../state/store.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { submitOrder, generateWhatsAppMessage } from '../services/checkoutService.js';
-import { confirmOrder, cancelOrder, getDemoAddresses, addAddress } from '../services/accountService.js';
+import { lookupPincodes } from '../services/pincodeLookupService.js';
+import { getCatalogStatus } from '../services/productService.js';
+import { confirmOrder, cancelOrder, requestCancellation, getDemoAddresses, addAddress } from '../services/accountService.js';
 import { showToast } from '../components/toast.js';
 import { createSlideToConfirm } from '../components/slideToConfirm.js';
 import { triggerOrderConfetti } from '../utils/animations.js';
@@ -20,16 +22,15 @@ const INDIAN_STATES = [
 export async function render(container) {
   const cart = getCart();
   const subtotal = getCartTotal();
-  const shipping = 0; // Pan-India Air Express Delivery is always Free (₹0)
   const mode = getMode();
 
   let activeCoupon = null;
   let discountAmount = 0;
   let grandTotal = subtotal;
 
-  // Load saved delivery addresses
-  const savedAddresses = await getDemoAddresses().catch(() => []);
-  const defaultAddr = savedAddresses.find((a) => a.default) || savedAddresses[0] || null;
+  // Render checkout form immediately; hydrate saved addresses asynchronously without overwriting typed fields
+  let savedAddresses = [];
+  const defaultAddr = null;
   const authSession = get('bear_auth_session');
   const userEmail = authSession?.user?.email || '';
 
@@ -65,6 +66,11 @@ export async function render(container) {
       <div class="mb-6 md:mb-8">
         <p class="font-headline text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1">FINAL STEP</p>
         <h1 class="font-headline text-2xl md:text-3xl font-extrabold uppercase text-zinc-950 tracking-tight">Express Checkout</h1>
+        ${getCatalogStatus().isStale ? `
+          <div class="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+            Showing cached catalogue data due to a temporary connection issue. Live stock and pricing will be re-validated before your order is placed.
+          </div>
+        ` : ''}
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -73,50 +79,19 @@ export async function render(container) {
           <div class="flex items-center justify-between pb-3 mb-4 border-b border-zinc-100">
             <h2 class="font-headline text-sm uppercase tracking-wider font-bold text-zinc-950 flex items-center gap-2">
               <span class="material-symbols-outlined text-[18px]">local_shipping</span>
-              <span>Pan-India Delivery Address</span>
+              <span>Delivery Address</span>
             </h2>
-            ${savedAddresses.length > 0 ? `
-              <button type="button" id="toggle-new-addr-btn" class="text-xs font-bold text-zinc-600 hover:text-black underline cursor-pointer font-headline uppercase tracking-wider">
-                + New Address
-              </button>
-            ` : ''}
+            <button type="button" id="toggle-new-addr-btn" class="hidden text-xs font-bold text-zinc-600 hover:text-black underline cursor-pointer font-headline uppercase tracking-wider">
+              + New Address
+            </button>
           </div>
 
-          ${savedAddresses.length > 0 ? `
-            <!-- Saved Delivery Addresses Selector -->
-            <div class="mb-5 pb-5 border-b border-zinc-100">
-              <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2.5 font-headline">
-                Use Saved Address (${savedAddresses.length})
-              </p>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="saved-addresses-grid">
-                ${savedAddresses.map((addr) => {
-                  const isSelected = defaultAddr && defaultAddr.id === addr.id;
-                  return `
-                    <div 
-                      class="saved-addr-card border rounded-xl p-3.5 cursor-pointer transition-all text-xs relative ${
-                        isSelected ? 'border-black bg-zinc-50 ring-1 ring-black shadow-2xs' : 'border-zinc-200 hover:border-zinc-400 bg-white'
-                      }"
-                      data-addr-id="${addr.id}"
-                    >
-                      <div class="flex items-center justify-between mb-1.5">
-                        <span class="font-bold font-headline uppercase text-[10px] px-2 py-0.5 rounded bg-zinc-200/80 text-zinc-800">
-                          ${addr.label || 'Home'}
-                        </span>
-                        ${addr.default ? '<span class="text-[9px] font-bold uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Default</span>' : ''}
-                      </div>
-                      <p class="font-bold text-zinc-950 font-headline">${addr.fullName}</p>
-                      <p class="text-zinc-600 line-clamp-2 mt-0.5 leading-relaxed">${addr.line1}${addr.line2 ? ', ' + addr.line2 : ''}</p>
-                      <p class="text-zinc-600 mt-0.5">${addr.city}, ${addr.state} — <span class="font-mono font-medium">${addr.pincode}</span></p>
-                      <p class="text-zinc-500 font-mono text-[11px] mt-1.5 flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[13px]">call</span>
-                        <span>${addr.phone}</span>
-                      </p>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          ` : ''}
+          <div id="saved-addresses-wrapper" class="hidden mb-5 pb-5 border-b border-zinc-100">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2.5 font-headline" id="saved-addresses-heading">
+              Use Saved Address
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="saved-addresses-grid"></div>
+          </div>
 
           <form id="checkout-address-form" class="flex flex-col gap-4" novalidate>
             <!-- Row 1: Full Legal Name & Email Address -->
@@ -164,24 +139,50 @@ export async function render(container) {
                 <p id="mobile-error" class="text-[11px] text-red-600 font-medium mt-1 hidden"></p>
               </div>
 
-              <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">PIN Code (Pan-India) *</label>
+              <div class="relative">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">PIN Code *</label>
                 <input 
                   type="text" 
                   id="pin-code" 
                   required 
                   maxlength="6" 
-                  placeholder="6-digit PIN code" 
+                  inputmode="numeric"
+                  autocomplete="postal-code"
+                  aria-autocomplete="list"
+                  aria-controls="pincode-suggestions"
+                  aria-expanded="false"
+                  placeholder="Type 6-digit PIN (e.g. 688561)" 
                   value="${defaultAddr?.pincode || ''}"
                   class="w-full px-3.5 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black font-mono transition-colors"
                 />
+                <div id="pincode-suggestions" role="listbox" aria-label="PIN code suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-zinc-200 rounded-xl shadow-xl max-h-64 overflow-y-auto divide-y divide-zinc-100"></div>
                 <p id="pincode-error" class="text-[11px] text-red-600 font-medium mt-1 hidden"></p>
               </div>
             </div>
 
-            <!-- Row 3: Street Address / Landmark (Full width) -->
+            <!-- Row 2b: Locality / Post Office (with search suggestions) -->
+            <div class="relative">
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 font-headline">Locality / Post Office</label>
+                <span class="text-[10px] text-zinc-400">Type PIN or locality name to search</span>
+              </div>
+              <input 
+                type="text" 
+                id="locality" 
+                autocomplete="off"
+                aria-autocomplete="list"
+                aria-controls="locality-suggestions"
+                aria-expanded="false"
+                placeholder="e.g. Ambalapuzha SO (optional — or search by locality)" 
+                value="${defaultAddr?.locality || ''}"
+                class="w-full px-3.5 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black transition-colors"
+              />
+              <div id="locality-suggestions" role="listbox" aria-label="Locality suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-zinc-200 rounded-xl shadow-xl max-h-64 overflow-y-auto divide-y divide-zinc-100"></div>
+            </div>
+
+            <!-- Row 3: Street Address / House No. / Landmark (Preserved on postal selection) -->
             <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">Street Address / Landmark *</label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">House No., Building, Street Address &amp; Landmark *</label>
               <textarea 
                 id="address" 
                 required 
@@ -192,15 +193,15 @@ export async function render(container) {
               <p id="address-error" class="text-[11px] text-red-600 font-medium mt-1 hidden"></p>
             </div>
 
-            <!-- Row 4: City / District & State (Side-by-side) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Row 4: City / Town, District & State -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">City / District *</label>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">City / Town *</label>
                 <input 
                   type="text" 
                   id="city" 
                   required 
-                  placeholder="City / District" 
+                  placeholder="Enter city or town" 
                   value="${defaultAddr?.city || ''}"
                   class="w-full px-3.5 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black transition-colors"
                 />
@@ -208,10 +209,23 @@ export async function render(container) {
               </div>
 
               <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">District</label>
+                <input 
+                  type="text" 
+                  id="district" 
+                  placeholder="District" 
+                  value="${defaultAddr?.district || ''}"
+                  class="w-full px-3.5 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black transition-colors"
+                />
+              </div>
+
+              <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1 font-headline">State *</label>
                 <select id="state" class="w-full px-3.5 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black bg-white cursor-pointer transition-colors">
-                  ${INDIAN_STATES.map((s) => `<option value="${s}" ${s === (defaultAddr?.state || 'Karnataka') ? 'selected' : ''}>${s}</option>`).join('')}
+                  <option value="">Select State</option>
+                  ${INDIAN_STATES.map((s) => `<option value="${s}" ${s === (defaultAddr?.state || '') ? 'selected' : ''}>${s}</option>`).join('')}
                 </select>
+                <p id="state-error" class="text-[11px] text-red-600 font-medium mt-1 hidden"></p>
               </div>
             </div>
 
@@ -229,9 +243,9 @@ export async function render(container) {
             </div>
           </form>
 
-          <div class="mt-6 pt-4 border-t border-zinc-100 flex items-center gap-2 text-xs text-zinc-500">
-            <span class="material-symbols-outlined text-emerald-700 text-base">verified</span>
-            <span>Pan-India Priority Express Air delivery is confirmed for this destination.</span>
+          <div class="mt-6 pt-4 border-t border-zinc-100 flex items-center gap-2 text-xs text-zinc-500" id="checkout-shipping-note">
+            <span class="material-symbols-outlined text-zinc-700 text-base">chat</span>
+            <span>Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.</span>
           </div>
         </div>
 
@@ -299,14 +313,14 @@ export async function render(container) {
               </div>
 
               <div class="flex justify-between text-zinc-600">
-                <span>Pan-India Air Express Delivery</span>
-                <span class="text-emerald-700 font-bold uppercase text-[11px]">FREE (₹0)</span>
+                <span>Shipping (DTDC / Standard Courier)</span>
+                <span class="text-zinc-700 font-semibold text-[11px]">Pending · Confirmed on WhatsApp</span>
               </div>
 
               <div class="flex justify-between items-baseline pt-3 mt-1 border-t border-zinc-200">
                 <div>
-                  <span class="font-headline text-sm uppercase font-bold text-zinc-950">Total Amount</span>
-                  <p class="text-[10px] text-zinc-400">All taxes &amp; duties included</p>
+                  <span class="font-headline text-sm uppercase font-bold text-zinc-950">Items Subtotal</span>
+                  <p class="text-[10px] text-zinc-400">Shipping charges confirmed on WhatsApp</p>
                 </div>
                 <span class="font-headline text-xl font-bold text-zinc-950" id="grand-total-display">${formatCurrency(grandTotal)}</span>
               </div>
@@ -336,7 +350,7 @@ export async function render(container) {
               </div>
 
               <p class="text-center text-[10px] text-zinc-400 mt-3 leading-relaxed">
-                Instant order verification link, UPI payment prompts, and air dispatch alerts sent directly to your WhatsApp.
+                We ship through standard courier partners such as DTDC. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp.
               </p>
             </div>
           </div>
@@ -425,8 +439,12 @@ export async function render(container) {
   const emailInput = page.querySelector('#email-address');
   const mobileInput = page.querySelector('#mobile-number');
   const pincodeInput = page.querySelector('#pin-code');
+  const pincodeDropdown = page.querySelector('#pincode-suggestions');
+  const localityInput = page.querySelector('#locality');
+  const localityDropdown = page.querySelector('#locality-suggestions');
   const addressInput = page.querySelector('#address');
   const cityInput = page.querySelector('#city');
+  const districtInput = page.querySelector('#district');
 
   const fullNameErr = page.querySelector('#full-name-error');
   const emailErr = page.querySelector('#email-error');
@@ -434,6 +452,7 @@ export async function render(container) {
   const pincodeErr = page.querySelector('#pincode-error');
   const addressErr = page.querySelector('#address-error');
   const cityErr = page.querySelector('#city-error');
+  const stateErr = page.querySelector('#state-error');
 
   function validateField(input, errEl, validator, errorMsg) {
     const val = input.value.trim();
@@ -476,51 +495,309 @@ export async function render(container) {
     validateField(cityInput, cityErr, (v) => v.length >= 2, 'Please enter your city / district');
   });
 
-  // Handle Saved Address Selection & Switching
-  const savedCards = page.querySelectorAll('.saved-addr-card');
+  // Hydrate Saved Addresses asynchronously without blocking initial form render or overwriting typed fields
+  const savedWrapper = page.querySelector('#saved-addresses-wrapper');
+  const savedGrid = page.querySelector('#saved-addresses-grid');
+  const savedHeading = page.querySelector('#saved-addresses-heading');
   const toggleNewAddrBtn = page.querySelector('#toggle-new-addr-btn');
   const saveAddressChk = page.querySelector('#save-address-chk');
   const stateSelect = page.querySelector('#state');
 
-  savedCards.forEach((card) => {
-    card.addEventListener('click', () => {
-      const addrId = card.getAttribute('data-addr-id');
-      const selected = savedAddresses.find((a) => a.id === addrId);
-      if (!selected) return;
-
-      // Update active card styling
-      savedCards.forEach((c) => {
-        c.classList.remove('border-black', 'bg-zinc-50', 'ring-1', 'ring-black', 'shadow-2xs');
-        c.classList.add('border-zinc-200', 'bg-white');
-      });
-      card.classList.add('border-black', 'bg-zinc-50', 'ring-1', 'ring-black', 'shadow-2xs');
-      card.classList.remove('border-zinc-200', 'bg-white');
-
-      // Populate form fields with saved address data
-      fullNameInput.value = selected.fullName || '';
-      mobileInput.value = selected.phone || '';
-      pincodeInput.value = selected.pincode || '';
-      addressInput.value = selected.line1 + (selected.line2 ? ', ' + selected.line2 : '');
-      cityInput.value = selected.city || '';
-      if (stateSelect && selected.state) {
-        stateSelect.value = selected.state;
-      }
-
-      if (saveAddressChk) saveAddressChk.checked = false;
-
-      // Clear any prior validation errors
-      [fullNameErr, mobileErr, pincodeErr, addressErr, cityErr].forEach((el) => el?.classList.add('hidden'));
-      [fullNameInput, mobileInput, pincodeInput, addressInput, cityInput].forEach((el) => {
-        el?.classList.remove('border-red-500', 'bg-red-50/20');
-        el?.classList.add('border-zinc-200');
-      });
-
-      showToast(`Using address: ${selected.label || 'Home'} (${selected.fullName})`, 'info');
-    });
+  const dirtyFields = new Set();
+  [fullNameInput, emailInput, mobileInput, pincodeInput, localityInput, addressInput, cityInput, districtInput, stateSelect].forEach((el) => {
+    el?.addEventListener('input', () => dirtyFields.add(el.id));
   });
 
+  // Postal PIN & Locality Autocomplete (debounced, AbortController + stale-guard, keyboard + touch accessible)
+  function selectPostalRecord(rec) {
+    if (!rec) return;
+    if (pincodeInput) {
+      pincodeInput.value = rec.pincode || '';
+      dirtyFields.add('pin-code');
+      pincodeInput.classList.remove('border-red-500', 'bg-red-50/20');
+      pincodeInput.classList.add('border-zinc-200');
+      pincodeErr?.classList.add('hidden');
+    }
+    if (localityInput && rec.postOffice) {
+      localityInput.value = rec.postOffice;
+      dirtyFields.add('locality');
+    }
+    if (districtInput && rec.district) {
+      districtInput.value = rec.district;
+      dirtyFields.add('district');
+    }
+    if (cityInput && rec.district && (!dirtyFields.has('city') || !cityInput.value.trim())) {
+      cityInput.value = rec.district;
+      cityInput.classList.remove('border-red-500', 'bg-red-50/20');
+      cityInput.classList.add('border-zinc-200');
+      cityErr?.classList.add('hidden');
+    }
+    if (stateSelect && rec.state) {
+      const matchedOpt = Array.from(stateSelect.options).find(
+        (opt) => opt.value.toLowerCase() === rec.state.toLowerCase()
+      );
+      if (matchedOpt) {
+        stateSelect.value = matchedOpt.value;
+      } else {
+        const opt = document.createElement('option');
+        opt.value = rec.state;
+        opt.textContent = rec.state;
+        stateSelect.appendChild(opt);
+        stateSelect.value = rec.state;
+      }
+      dirtyFields.add('state');
+      stateSelect.classList.remove('border-red-500', 'bg-red-50/20');
+      stateSelect.classList.add('border-zinc-200');
+      stateErr?.classList.add('hidden');
+    }
+    // Note: #address (street/house/landmark) is always preserved; #city is preserved if manually edited
+  }
+
+  function attachPostalAutocomplete({ inputEl, dropdownEl, mode }) {
+    if (!inputEl || !dropdownEl) return;
+    let debounceTimer = null;
+    let activeAbort = null;
+    let requestSeq = 0;
+    let currentItems = [];
+    let activeIdx = -1;
+
+    const closeDropdown = () => {
+      dropdownEl.classList.add('hidden');
+      inputEl.setAttribute('aria-expanded', 'false');
+      activeIdx = -1;
+    };
+
+    const renderOptions = () => {
+      if (currentItems.length === 0) return;
+      dropdownEl.innerHTML = currentItems
+        .map(
+          (item, idx) => `
+          <button
+            type="button"
+            role="option"
+            aria-selected="${idx === activeIdx ? 'true' : 'false'}"
+            data-idx="${idx}"
+            class="postal-opt-btn w-full text-left px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer touch-manipulation ${
+              idx === activeIdx ? 'bg-zinc-100 text-black' : 'bg-white text-zinc-800 hover:bg-zinc-50'
+            }"
+          >
+            <span class="font-medium truncate">
+              <strong class="font-headline text-zinc-950">${item.postOffice}</strong>
+              <span class="text-zinc-500"> · ${item.district}, ${item.state}</span>
+            </span>
+            <span class="font-mono font-bold text-[11px] text-zinc-900 bg-zinc-100 px-2 py-0.5 rounded shrink-0">${item.pincode}</span>
+          </button>
+        `
+        )
+        .join('');
+      dropdownEl.classList.remove('hidden');
+      inputEl.setAttribute('aria-expanded', 'true');
+
+      dropdownEl.querySelectorAll('.postal-opt-btn').forEach((btn) => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          const chosen = currentItems[idx];
+          if (chosen) {
+            selectPostalRecord(chosen);
+            closeDropdown();
+          }
+        });
+      });
+    };
+
+    const runLookup = async (rawQuery, { ignoreFilters = false } = {}) => {
+      const q = String(rawQuery || '').trim();
+      const minLen = 2;
+      if (q.length < minLen) {
+        if (activeAbort) activeAbort.abort();
+        currentItems = [];
+        closeDropdown();
+        return;
+      }
+
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+      const seq = ++requestSeq;
+
+      dropdownEl.innerHTML = `<div class="px-3.5 py-3 text-xs text-zinc-500 flex items-center gap-2"><span class="inline-block w-3 h-3 rounded-full border-2 border-zinc-400 border-t-black animate-spin"></span><span>Searching postal directory...</span></div>`;
+      dropdownEl.classList.remove('hidden');
+      inputEl.setAttribute('aria-expanded', 'true');
+
+      const useStateFilter = mode === 'locality' && !ignoreFilters ? (stateSelect?.value || '') : '';
+      const useDistrictFilter = mode === 'locality' && !ignoreFilters ? (districtInput?.value || '') : '';
+
+      try {
+        const data = await lookupPincodes({
+          q,
+          district: useDistrictFilter,
+          state: useStateFilter,
+          limit: 12,
+          signal: activeAbort.signal,
+        });
+        if (seq !== requestSeq) return; // Ignore stale response
+
+        currentItems = Array.isArray(data.results) ? data.results : [];
+        activeIdx = currentItems.length > 0 ? 0 : -1;
+
+        if (currentItems.length === 0) {
+          const hasFilter = Boolean(useStateFilter || useDistrictFilter);
+          dropdownEl.innerHTML = `
+            <div class="px-3.5 py-3 text-xs text-zinc-600 flex items-center justify-between gap-2">
+              <span>No matching PIN or locality found. You can enter fields manually.</span>
+              ${hasFilter ? `<button type="button" id="postal-search-all-btn" class="text-[11px] font-bold uppercase font-headline text-black underline shrink-0 cursor-pointer">Search all India</button>` : ''}
+            </div>
+          `;
+          dropdownEl.querySelector('#postal-search-all-btn')?.addEventListener('mousedown', (e) => e.preventDefault());
+          dropdownEl.querySelector('#postal-search-all-btn')?.addEventListener('click', () => {
+            runLookup(q, { ignoreFilters: true });
+          });
+          return;
+        }
+
+        renderOptions();
+      } catch (err) {
+        if (err?.name === 'AbortError' || seq !== requestSeq) return;
+        currentItems = [];
+        dropdownEl.innerHTML = `
+          <div class="px-3.5 py-3 text-xs text-red-700 bg-red-50/50 flex items-center justify-between gap-2">
+            <span>Postal lookup unavailable. You can still enter address manually.</span>
+            <button type="button" class="postal-retry-btn px-2.5 py-1 rounded bg-black text-white text-[10px] font-bold uppercase font-headline shrink-0 cursor-pointer">Retry</button>
+          </div>
+        `;
+        dropdownEl.querySelector('.postal-retry-btn')?.addEventListener('mousedown', (e) => e.preventDefault());
+        dropdownEl.querySelector('.postal-retry-btn')?.addEventListener('click', () => runLookup(q, { ignoreFilters }));
+      }
+    };
+
+    inputEl.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => runLookup(inputEl.value), 220);
+    });
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (dropdownEl.classList.contains('hidden') || currentItems.length === 0) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % currentItems.length;
+        renderOptions();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
+        renderOptions();
+      } else if (e.key === 'Enter' && activeIdx >= 0 && currentItems[activeIdx]) {
+        e.preventDefault();
+        selectPostalRecord(currentItems[activeIdx]);
+        closeDropdown();
+      } else if (e.key === 'Escape') {
+        closeDropdown();
+      }
+    });
+
+    inputEl.addEventListener('blur', () => {
+      setTimeout(closeDropdown, 160);
+    });
+  }
+
+  attachPostalAutocomplete({ inputEl: pincodeInput, dropdownEl: pincodeDropdown, mode: 'pin' });
+  attachPostalAutocomplete({ inputEl: localityInput, dropdownEl: localityDropdown, mode: 'locality' });
+
+  function bindSavedCardClicks() {
+    const savedCards = page.querySelectorAll('.saved-addr-card');
+    savedCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        const addrId = card.getAttribute('data-addr-id');
+        const selected = savedAddresses.find((a) => a.id === addrId);
+        if (!selected) return;
+
+        savedCards.forEach((c) => {
+          c.classList.remove('border-black', 'bg-zinc-50', 'ring-1', 'ring-black', 'shadow-2xs');
+          c.classList.add('border-zinc-200', 'bg-white');
+        });
+        card.classList.add('border-black', 'bg-zinc-50', 'ring-1', 'ring-black', 'shadow-2xs');
+        card.classList.remove('border-zinc-200', 'bg-white');
+
+        fullNameInput.value = selected.fullName || '';
+        mobileInput.value = selected.phone || '';
+        pincodeInput.value = selected.pincode || '';
+        if (localityInput) localityInput.value = selected.locality || '';
+        addressInput.value = selected.line1 + (selected.line2 ? ', ' + selected.line2 : '');
+        cityInput.value = selected.city || '';
+        if (districtInput) districtInput.value = selected.district || '';
+        if (stateSelect && selected.state) {
+          stateSelect.value = selected.state;
+        }
+
+        if (saveAddressChk) saveAddressChk.checked = false;
+
+        [fullNameErr, mobileErr, pincodeErr, addressErr, cityErr].forEach((el) => el?.classList.add('hidden'));
+        [fullNameInput, mobileInput, pincodeInput, addressInput, cityInput].forEach((el) => {
+          el?.classList.remove('border-red-500', 'bg-red-50/20');
+          el?.classList.add('border-zinc-200');
+        });
+
+        showToast(`Using address: ${selected.label || 'Home'} (${selected.fullName})`, 'info');
+      });
+    });
+  }
+
+  getDemoAddresses()
+    .then((addrs) => {
+      if (!Array.isArray(addrs) || addrs.length === 0) return;
+      savedAddresses = addrs;
+      const def = addrs.find((a) => a.default) || addrs[0];
+
+      if (savedHeading) savedHeading.textContent = `Use Saved Address (${addrs.length})`;
+      toggleNewAddrBtn?.classList.remove('hidden');
+      savedWrapper?.classList.remove('hidden');
+
+      if (savedGrid) {
+        savedGrid.innerHTML = addrs
+          .map((addr) => {
+            const isSelected = def && def.id === addr.id;
+            return `
+              <div 
+                class="saved-addr-card border rounded-xl p-3.5 cursor-pointer transition-all text-xs relative ${
+                  isSelected ? 'border-black bg-zinc-50 ring-1 ring-black shadow-2xs' : 'border-zinc-200 hover:border-zinc-400 bg-white'
+                }"
+                data-addr-id="${addr.id}"
+              >
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="font-bold font-headline uppercase text-[10px] px-2 py-0.5 rounded bg-zinc-200/80 text-zinc-800">
+                    ${addr.label || 'Home'}
+                  </span>
+                  ${addr.default ? '<span class="text-[9px] font-bold uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Default</span>' : ''}
+                </div>
+                <p class="font-bold text-zinc-950 font-headline">${addr.fullName}</p>
+                <p class="text-zinc-600 line-clamp-2 mt-0.5 leading-relaxed">${addr.line1}${addr.line2 ? ', ' + addr.line2 : ''}</p>
+                <p class="text-zinc-600 mt-0.5">${addr.city}, ${addr.state} — <span class="font-mono font-medium">${addr.pincode}</span></p>
+                <p class="text-zinc-500 font-mono text-[11px] mt-1.5 flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[13px]">call</span>
+                  <span>${addr.phone}</span>
+                </p>
+              </div>
+            `;
+          })
+          .join('');
+        bindSavedCardClicks();
+      }
+
+      // Hydrate default address ONLY into empty, untouched fields
+      if (def) {
+        if (!dirtyFields.has('full-name') && !fullNameInput.value.trim()) fullNameInput.value = def.fullName || '';
+        if (!dirtyFields.has('mobile-number') && !mobileInput.value.trim()) mobileInput.value = def.phone || '';
+        if (!dirtyFields.has('pin-code') && !pincodeInput.value.trim()) pincodeInput.value = def.pincode || '';
+        if (localityInput && !dirtyFields.has('locality') && !localityInput.value.trim()) localityInput.value = def.locality || '';
+        if (!dirtyFields.has('address') && !addressInput.value.trim()) addressInput.value = def.line1 + (def.line2 ? ', ' + def.line2 : '');
+        if (!dirtyFields.has('city') && !cityInput.value.trim()) cityInput.value = def.city || '';
+        if (districtInput && !dirtyFields.has('district') && !districtInput.value.trim()) districtInput.value = def.district || '';
+        if (stateSelect && !dirtyFields.has('state') && def.state) stateSelect.value = def.state;
+      }
+    })
+    .catch(() => {});
+
   toggleNewAddrBtn?.addEventListener('click', () => {
-    // Deselect all cards
+    const savedCards = page.querySelectorAll('.saved-addr-card');
     savedCards.forEach((c) => {
       c.classList.remove('border-black', 'bg-zinc-50', 'ring-1', 'ring-black', 'shadow-2xs');
       c.classList.add('border-zinc-200', 'bg-white');
@@ -530,8 +807,11 @@ export async function render(container) {
     fullNameInput.value = '';
     mobileInput.value = '';
     pincodeInput.value = '';
+    if (localityInput) localityInput.value = '';
     addressInput.value = '';
     cityInput.value = '';
+    if (districtInput) districtInput.value = '';
+    if (stateSelect) stateSelect.value = '';
     if (saveAddressChk) saveAddressChk.checked = true;
 
     [fullNameErr, mobileErr, pincodeErr, addressErr, cityErr].forEach((el) => el?.classList.add('hidden'));
@@ -550,7 +830,8 @@ export async function render(container) {
     const isMobileValid = validateField(mobileInput, mobileErr, (v) => /^[6-9]\d{9}$/.test(v), 'Please enter a valid 10-digit Indian mobile number');
     const isPinValid = validateField(pincodeInput, pincodeErr, (v) => /^\d{6}$/.test(v), 'Please enter a valid 6-digit Indian PIN code');
     const isAddrValid = validateField(addressInput, addressErr, (v) => v.length >= 5, 'Please enter a complete street address');
-    const isCityValid = validateField(cityInput, cityErr, (v) => v.length >= 2, 'Please enter your city / district');
+    const isCityValid = validateField(cityInput, cityErr, (v) => v.length >= 2, 'Please enter your city / town');
+    const isStateValid = stateSelect ? validateField(stateSelect, stateErr, (v) => v.length >= 2, 'Please select your state') : true;
 
     if (!isNameValid) fullNameInput.focus();
     else if (!isEmailValid) emailInput.focus();
@@ -558,8 +839,9 @@ export async function render(container) {
     else if (!isPinValid) pincodeInput.focus();
     else if (!isAddrValid) addressInput.focus();
     else if (!isCityValid) cityInput.focus();
+    else if (!isStateValid) stateSelect?.focus();
 
-    if (!(isNameValid && isEmailValid && isMobileValid && isPinValid && isAddrValid && isCityValid)) {
+    if (!(isNameValid && isEmailValid && isMobileValid && isPinValid && isAddrValid && isCityValid && isStateValid)) {
       showToast('Please fix the highlighted fields before placing your order', 'error');
       return false;
     }
@@ -573,8 +855,10 @@ export async function render(container) {
       const email = emailInput.value.trim();
       const mobile = mobileInput.value.trim();
       const pincode = pincodeInput.value.trim();
+      const locality = localityInput?.value.trim() || '';
       const address = addressInput.value.trim();
       const city = cityInput.value.trim();
+      const district = districtInput?.value.trim() || '';
       const state = page.querySelector('#state').value.trim();
 
       const order = await submitOrder(cart, {
@@ -582,8 +866,10 @@ export async function render(container) {
         email,
         mobile,
         pincode,
+        locality,
         address,
         city,
+        district,
         state,
         coupon: activeCoupon ? activeCoupon.code : null,
         discount: discountAmount,
@@ -603,6 +889,9 @@ export async function render(container) {
             fullName,
             phone: mobile,
             line1: address,
+            line2: [locality, district].filter(Boolean).join(', '),
+            locality,
+            district,
             city,
             state,
             pincode,
@@ -611,33 +900,44 @@ export async function render(container) {
         }
       }
 
-    const waText = generateWhatsAppMessage({
-      ...order,
-      total: grandTotal,
-      coupon: activeCoupon ? activeCoupon.code : null,
-      discount: discountAmount,
-    });
-    const waUrl = `https://wa.me/919605210198?text=${encodeURIComponent(waText)}`;
+    const serverTotal = typeof order.total === 'number' ? order.total : grandTotal;
+    const serverDiscount = typeof order.discount === 'number' ? order.discount : discountAmount;
 
-    // Open WhatsApp
-    window.open(waUrl, '_blank');
-    showToast(`WhatsApp opened for #${order.orderNumber}. Please send message!`, 'info');
+    // Prefer server-returned WhatsApp handoff URL and authoritative total
+    let waUrl = order.whatsappHandoff?.whatsappUrl;
+    if (!waUrl) {
+      const waText = generateWhatsAppMessage({
+        ...order,
+        total: serverTotal,
+        coupon: activeCoupon ? activeCoupon.code : null,
+        discount: serverDiscount,
+      });
+      waUrl = `https://wa.me/919605210198?text=${encodeURIComponent(waText)}`;
+    }
 
-    // Stage 1: Verification Pending Screen (CART IS NOT CLEARED YET)
+    // Open WhatsApp with popup-blocker fallback
+    const waPopup = window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (!waPopup || waPopup.closed || typeof waPopup.closed === 'undefined') {
+      showToast(`Popup blocked — use the "Open WhatsApp" button below for #${order.orderNumber}.`, 'info');
+    } else {
+      showToast(`WhatsApp opened for #${order.orderNumber}. Please send message!`, 'info');
+    }
+
+    // Stage 1: Verification Pending Screen (Server status is Reserved / pending_whatsapp)
     function renderVerificationPendingScreen() {
       container.innerHTML = `
         <div class="max-w-[720px] mx-auto px-4 sm:px-6 md:px-gutter-desktop py-12 md:py-16 text-center">
           <!-- Pending Status Indicator -->
           <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold uppercase tracking-wider mb-4 shadow-2xs">
             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span>Action Required: WhatsApp Verification</span>
+            <span>Reserved — Awaiting Store Confirmation</span>
           </div>
 
           <h1 class="font-headline text-2xl md:text-3xl font-extrabold uppercase text-zinc-950 mb-2">
             Order Reserved: ${order.orderNumber}
           </h1>
           <p class="text-xs sm:text-sm text-zinc-600 mb-6 leading-relaxed max-w-lg mx-auto">
-            We opened WhatsApp with your order pre-filled. To prevent premature orders, <strong>your order is not confirmed until you send the WhatsApp message</strong>.
+            Your stock is reserved. Send the pre-filled WhatsApp message to our store team — <strong>your status will update to Confirmed once the store verifies your message</strong>.
           </p>
 
           <!-- Order Summary Card -->
@@ -645,7 +945,7 @@ export async function render(container) {
             <div class="flex items-center justify-between pb-3 border-b border-zinc-200">
               <span class="font-headline text-xs uppercase text-zinc-950 font-bold">Reservation Summary</span>
               <span class="text-[11px] font-bold uppercase px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm">
-                Awaiting Message
+                Reserved (Pending Confirmation)
               </span>
             </div>
             
@@ -661,9 +961,9 @@ export async function render(container) {
             <div class="pt-3 text-xs text-zinc-700 space-y-1">
               <p><strong>Deliver To:</strong> ${fullName} (${mobile})</p>
               <p><strong>Address:</strong> ${address}, ${city}, ${state} — ${pincode}</p>
-              ${activeCoupon ? `<p class="text-emerald-700 font-semibold"><strong>Coupon:</strong> ${activeCoupon.code} (-${formatCurrency(discountAmount)})</p>` : ''}
+              ${activeCoupon ? `<p class="text-emerald-700 font-semibold"><strong>Coupon:</strong> ${activeCoupon.code} (-${formatCurrency(serverDiscount)})</p>` : ''}
               <p class="text-sm font-bold text-zinc-950 pt-1">
-                <strong>Total Due:</strong> ${formatCurrency(grandTotal)}
+                <strong>Total Due:</strong> ${formatCurrency(serverTotal)}
               </p>
             </div>
           </div>
@@ -674,55 +974,75 @@ export async function render(container) {
               <svg class="w-4 h-4 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"></path>
               </svg>
-              <span>I Have Sent the Message — Confirm Order</span>
+              <span>I Sent the Message — View Order Receipt</span>
             </button>
 
-            <a href="${waUrl}" target="_blank" class="w-full sm:w-auto px-5 py-3.5 rounded-full bg-[#25D366] hover:bg-[#20ba59] active:scale-95 text-white text-xs font-bold uppercase font-headline flex items-center justify-center gap-2 shadow-xs no-underline transition-all">
+            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto px-5 py-3.5 rounded-full bg-[#25D366] hover:bg-[#20ba59] active:scale-95 text-white text-xs font-bold uppercase font-headline flex items-center justify-center gap-2 shadow-xs no-underline transition-all">
               <svg class="w-4 h-4 fill-white" viewBox="0 0 24 24">
                 <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/>
               </svg>
-              <span>Re-Open WhatsApp</span>
+              <span>Open WhatsApp</span>
             </a>
 
             <button id="btn-cancel-return-cart" class="w-full sm:w-auto px-5 py-3.5 rounded-full border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100 active:scale-95 text-xs font-bold uppercase font-headline flex items-center justify-center gap-1.5 cursor-pointer transition-all">
-              <span>✕ Didn't Send? Return to Bag</span>
+              <span>✕ Cancel &amp; Return to Bag</span>
             </button>
           </div>
 
           <p class="text-[11px] text-zinc-400 mt-4">
-            Items remain in your bag until you confirm you sent the message.
+            If WhatsApp didn't open automatically, click <strong>Open WhatsApp</strong> above.
           </p>
         </div>
       `;
 
-      // Button: Explicitly Sent -> Confirm Order & Empty Bag
+      // Button: Customer Sent Message -> Save durable receipt & open receipt page (status stays Reserved until server confirms)
       container.querySelector('#btn-confirm-sent')?.addEventListener('click', () => {
         confirmOrder(order.orderNumber);
         setState({ cart: [] });
-        showToast('Order verified & confirmed!', 'success');
-        // Pass order data to confirmation page via sessionStorage
+        showToast('Reservation recorded! Awaiting store confirmation.', 'info');
+        const receiptData = {
+          id: order.orderNumber,
+          orderNumber: order.orderNumber,
+          backendId: order.backendId || null,
+          status: order.status || 'pending_whatsapp',
+          date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
+          items: (order.items || []).map(i => ({ name: i.name, size: i.size, colour: i.colour, qty: i.quantity || 1, price: i.price })),
+          address: { name: fullName, line: address, city, state, pin: pincode, mobile },
+          payment: 'WhatsApp-Assisted Order (No Online Payment Gateway)',
+          shipping: 'Pending · Confirmed on WhatsApp',
+          eta: 'Confirmed on WhatsApp',
+          coupon: activeCoupon ? activeCoupon.code : null,
+          discount: serverDiscount,
+          grandTotal: serverTotal,
+          whatsappUrl: waUrl,
+        };
         try {
-          sessionStorage.setItem('bear_last_order', JSON.stringify({
-            id: order.orderNumber,
-            date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-            items: (order.items || []).map(i => ({ name: i.name, size: i.size, colour: i.colour, qty: i.quantity || 1, price: i.price })),
-            address: { name: fullName, line: address, city, state, pin: pincode },
-            payment: 'WhatsApp Verified',
-            shipping: 'Free Air Express',
-            eta: '24 – 48 Hours',
-            coupon: activeCoupon ? activeCoupon.code : null,
-            discount: discountAmount,
-            grandTotal,
-          }));
+          sessionStorage.setItem(`bear_order_receipt_${order.orderNumber}`, JSON.stringify(receiptData));
+          sessionStorage.setItem('bear_last_order_ref', order.orderNumber);
         } catch { /* ignore quota */ }
-        window.location.hash = '#order-confirmation';
+        window.location.hash = `#order-confirmation?ref=${encodeURIComponent(order.orderNumber)}`;
       });
 
-      // Button: Did Not Send -> Keep Bag & Return
-      container.querySelector('#btn-cancel-return-cart')?.addEventListener('click', () => {
-        cancelOrder(order.orderNumber);
-        showToast('Order reservation cancelled. Bag items preserved.', 'info');
-        window.location.hash = '#cart';
+      // Button: Cancel Reservation -> Await server cancellation (signed-in) or verified guest request
+      const cancelBtn = container.querySelector('#btn-cancel-return-cart');
+      cancelBtn?.addEventListener('click', async () => {
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = 'Cancelling...';
+        try {
+          const hasToken = !!get('bear_auth_session')?.access_token;
+          if (hasToken && order.backendId) {
+            await cancelOrder(order.backendId, 'Customer cancelled before WhatsApp verification');
+            showToast('Order cancelled and stock released.', 'info');
+          } else {
+            await requestCancellation(order.orderNumber, 'Customer cancelled before WhatsApp verification', '', order.guestActionToken || '');
+            showToast('Cancellation request recorded for this reservation.', 'info');
+          }
+          window.location.hash = '#cart';
+        } catch (err) {
+          showToast(err.message || 'Could not cancel order. Please try again.', 'error');
+          cancelBtn.disabled = false;
+          cancelBtn.innerHTML = '<span>✕ Cancel &amp; Return to Bag</span>';
+        }
       });
     }
 
@@ -747,8 +1067,8 @@ export async function render(container) {
             <p class="text-xs text-zinc-700"><strong>Recipient:</strong> ${fullName} (${mobile})</p>
             <p class="text-xs text-zinc-700 mt-1"><strong>Address:</strong> ${address}, ${city}, ${state} — ${pincode}</p>
             ${activeCoupon ? `<p class="text-xs text-emerald-700 mt-1 font-semibold"><strong>Coupon Applied:</strong> ${activeCoupon.code} (-${formatCurrency(discountAmount)})</p>` : ''}
-            <p class="text-xs text-zinc-700 mt-1"><strong>Total Paid / COD:</strong> ${formatCurrency(grandTotal)}</p>
-            <p class="text-xs text-green-700 mt-1 font-bold"><strong>Status:</strong> Processing (Pan-India Priority Express Air Dispatch)</p>
+            <p class="text-xs text-zinc-700 mt-1"><strong>Items Subtotal:</strong> ${formatCurrency(grandTotal)} (Shipping pending confirmation)</p>
+            <p class="text-xs text-amber-700 mt-1 font-bold"><strong>Status:</strong> Awaiting Store Confirmation on WhatsApp</p>
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-3">
@@ -775,11 +1095,9 @@ export async function render(container) {
   const slideMount = page.querySelector('#slide-to-confirm-mount');
   if (slideMount) {
     const slider = createSlideToConfirm({
+      confirmedLabel: 'ORDER RESERVED',
       validate: () => validateAllDeliveryInputs(),
-      onConfirm: async () => {
-        await executeOrderPlacement();
-        return true;
-      },
+      onConfirm: async () => await executeOrderPlacement(),
     });
     slideMount.appendChild(slider);
   }

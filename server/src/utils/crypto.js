@@ -40,7 +40,7 @@ export function decryptPassword({ ciphertext, iv, tag }) {
  * Creates a deterministic SHA-256 hash fingerprint of an order's items and address.
  * Prevents idempotency key collision/hijacking with mismatched payloads.
  */
-export function generateOrderFingerprint(items, deliveryDetails) {
+export function generateOrderFingerprint(items, deliveryDetails, couponCode = null) {
   const sortedItems = [...items]
     .sort((a, b) => a.variant_id.localeCompare(b.variant_id))
     .map((i) => `${i.variant_id}:${i.quantity}`)
@@ -51,11 +51,55 @@ export function generateOrderFingerprint(items, deliveryDetails) {
     deliveryDetails.mobile?.trim(),
     deliveryDetails.line1?.trim().toLowerCase(),
     deliveryDetails.pincode?.trim(),
+    couponCode ? String(couponCode).trim().toUpperCase() : '',
   ].join('|');
 
   return crypto
     .createHash('sha256')
     .update(`${sortedItems}##${normalizedAddress}`)
     .digest('hex');
+}
+
+function getGuestTokenSecret() {
+  return env.OTP_PEPPER || env.SUPABASE_SERVICE_ROLE_KEY || env.JWT_SECRET || 'bear-guest-order-token-dev-secret';
+}
+
+/**
+ * Generates an expiring, order-specific HMAC-SHA256 token for guest order actions (e.g. cancellation request).
+ */
+export function generateGuestOrderToken(orderId, orderNumber, ttlMs = 24 * 60 * 60 * 1000) {
+  const exp = Date.now() + ttlMs;
+  const payload = `${orderId}:${orderNumber}:${exp}`;
+  const sig = crypto.createHmac('sha256', getGuestTokenSecret()).update(payload).digest('hex');
+  return `${exp}.${sig}`;
+}
+
+/**
+ * Verifies an order-specific guest action token using constant-time comparison and checks expiry.
+ */
+export function verifyGuestOrderToken(token, orderId, orderNumber) {
+  if (!token || typeof token !== 'string' || !orderId || !orderNumber) {
+    return { valid: false, reason: 'missing' };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 2) return { valid: false, reason: 'malformed' };
+
+  const exp = Number(parts[0]);
+  if (!Number.isFinite(exp) || Date.now() > exp) {
+    return { valid: false, reason: 'expired' };
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', getGuestTokenSecret())
+    .update(`${orderId}:${orderNumber}:${exp}`)
+    .digest('hex');
+
+  const providedBuf = Buffer.from(parts[1], 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+    return { valid: false, reason: 'invalid' };
+  }
+
+  return { valid: true };
 }
 

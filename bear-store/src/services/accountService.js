@@ -428,6 +428,7 @@ export function addOrder(order) {
     id: order.id || order.orderNumber,
     orderNumber: order.orderNumber || order.id,
     backendId: order.backendId || null,
+    guestActionToken: order.guestActionToken || null,
     date: order.date || new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
     items: (order.items || []).map((i) => ({
       name: i.name,
@@ -448,42 +449,69 @@ export function addOrder(order) {
 }
 
 export async function confirmOrder(orderId) {
-  let orders = get(STORAGE_KEYS.orders) || [];
-  orders = orders.map((o) => (o.id === orderId || o.backendId === orderId ? { ...o, status: 'processing' } : o));
-  set(STORAGE_KEYS.orders, orders);
+  // Server-side confirmation is admin-only. Do not mutate order status to 'processing' in browser.
+  // Keep status as returned by the server (e.g. 'pending_whatsapp') until server reports confirmed.
+  const orders = get(STORAGE_KEYS.orders) || [];
   return orders;
 }
 
 export async function cancelOrder(orderId, reason = 'Customer cancelled') {
-  let orders = get(STORAGE_KEYS.orders) || [];
-  orders = orders.map((o) => (o.id === orderId || o.backendId === orderId ? { ...o, status: 'cancelled' } : o));
-  set(STORAGE_KEYS.orders, orders);
+  const orders = get(STORAGE_KEYS.orders) || [];
+  const target = orders.find((o) => o.id === orderId || o.backendId === orderId || o.orderNumber === orderId);
+  const backendUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)
+    ? orderId
+    : target?.backendId;
 
-  if (hasAuth() && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) {
-    authFetch(`${API_BASE}/orders/${orderId}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    }).catch((err) => console.warn('[BEAR Account] Error cancelling order on backend:', err.message));
+  if (!hasAuth() || !backendUuid) {
+    throw new Error('Authorized cancellation requires a signed-in account and valid order ID.');
   }
 
-  return orders;
+  const res = await authFetch(`${API_BASE}/orders/${backendUuid}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) {
+    throw new Error(json.error?.message || json.message || `Cancellation failed (HTTP ${res.status})`);
+  }
+
+  const updated = orders.map((o) =>
+    o.id === orderId || o.backendId === backendUuid || o.orderNumber === orderId
+      ? { ...o, status: 'cancelled' }
+      : o
+  );
+  set(STORAGE_KEYS.orders, updated);
+  return { success: true, orders: updated, data: json.data };
 }
 
-export async function requestCancellation(orderId, reason = 'Customer requested cancellation', notes = '') {
-  let orders = get(STORAGE_KEYS.orders) || [];
-  orders = orders.map((o) =>
+export async function requestCancellation(orderId, reason = 'Customer requested cancellation', notes = '', guestToken = '') {
+  const orders = get(STORAGE_KEYS.orders) || [];
+  const target = orders.find((o) => o.id === orderId || o.backendId === orderId || o.orderNumber === orderId);
+  const resolvedToken = guestToken || target?.guestActionToken || '';
+
+  const fetcher = hasAuth()
+    ? authFetch
+    : (url, opts) => fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts?.headers || {}) } });
+
+  const res = await fetcher(`${API_BASE}/orders/${encodeURIComponent(orderId)}/request-cancellation`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, notes, guestToken: resolvedToken || undefined }),
+  });
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) {
+    throw new Error(json.error?.message || json.message || `Cancellation request failed (HTTP ${res.status})`);
+  }
+
+  const updated = orders.map((o) =>
     o.id === orderId || o.backendId === orderId || o.orderNumber === orderId
       ? { ...o, cancellationRequested: true, cancellationReason: reason, cancellationNotes: notes }
       : o
   );
-  set(STORAGE_KEYS.orders, orders);
+  set(STORAGE_KEYS.orders, updated);
 
-  authFetch(`${API_BASE}/orders/${orderId}/request-cancellation`, {
-    method: 'POST',
-    body: JSON.stringify({ reason, notes }),
-  }).catch((err) => console.warn('[BEAR Account] Error recording cancellation request on backend:', err.message));
-
-  return orders;
+  return { success: true, orders: updated, data: json.data };
 }
 
 export function generateWhatsAppCancellationMessage(order, reason, notes) {

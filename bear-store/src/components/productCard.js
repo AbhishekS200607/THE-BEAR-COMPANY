@@ -3,6 +3,7 @@ import { formatCurrency } from '../utils/formatCurrency.js';
 import { showToast } from './toast.js';
 import { addItem } from '../services/cartService.js';
 import { animateHeart, cartAddFeedback, flyToCart } from '../utils/animations.js';
+import { buildResponsiveImageAttrs } from '../utils/imageUrl.js';
 
 /**
  * Fallback SVG placeholder
@@ -38,13 +39,18 @@ export function openQuickAddSheet(product) {
   root.id = 'quick-add-sheet-root';
   root.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs transition-opacity duration-200';
 
+  const isPreorder = Boolean(
+    product.isComingSoon ||
+      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
+  );
+
   // Deduplicate sizes defensively
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
   const sizeMap = new Map();
   (product.sizes || []).forEach((s) => {
     const sizeName = typeof s === 'string' ? s : s?.size;
     if (!sizeName) return;
-    const isAvail = s.available !== undefined ? Boolean(s.available) : true;
+    const isAvail = isPreorder ? true : (s.available !== undefined ? Boolean(s.available) : true);
     if (!sizeMap.has(sizeName)) {
       sizeMap.set(sizeName, { size: sizeName, available: isAvail });
     } else if (isAvail) {
@@ -62,10 +68,17 @@ export function openQuickAddSheet(product) {
       })
     : product.sizes || [];
 
-  let selectedSize = displaySizes.find((s) => s.available)?.size || 'M';
+  let selectedSize = displaySizes.find((s) => s.available)?.size || displaySizes[0]?.size || 'M';
   let selectedColour = product.colours[0]?.name || 'Standard';
   const hasRealImage = product.images && product.images[0] && (product.images[0].startsWith('http') || product.images[0].startsWith('/'));
   const firstImage = hasRealImage ? product.images[0] : null;
+  const imgAttrs = firstImage
+    ? buildResponsiveImageAttrs(firstImage, {
+        widths: [240, 400, 640],
+        sizes: '(max-width: 640px) 46vw, (max-width: 1024px) 31vw, 320px',
+        defaultWidth: 400,
+      })
+    : null;
   const isSow = product.mode === 'sow';
 
   root.innerHTML = `
@@ -149,7 +162,7 @@ export function openQuickAddSheet(product) {
       <button id="qa-submit-btn" class="w-full py-3.5 rounded-full ${
         isSow ? 'bg-[#80534C]' : 'bg-black'
       } text-white font-headline text-xs uppercase font-bold tracking-wider hover:opacity-90 active:scale-[0.99] transition-all shadow-md mt-1 cursor-pointer">
-        Add to Bag • ₹${product.price.toLocaleString('en-IN')}
+        ${isPreorder ? 'Preorder' : 'Add to Bag'} • ₹${product.price.toLocaleString('en-IN')}
       </button>
     </div>
   `;
@@ -217,12 +230,14 @@ export function openQuickAddSheet(product) {
   root.querySelector('#qa-submit-btn')?.addEventListener('click', (e) => {
     addItem({
       id: product.id,
+      slug: product.slug || product.id,
       name: product.name,
       price: product.price,
       size: selectedSize,
       colour: selectedColour,
       image: firstImage,
       mode: product.mode,
+      isPreorder,
     });
     // flyToCart must read getBoundingClientRect() while the button is still in DOM
     flyToCart(e.currentTarget, firstImage);
@@ -243,10 +258,35 @@ export function createProductCard(product) {
   card.setAttribute('data-product-id', product.id);
 
   const wishlisted = isInWishlist(product.id);
-  const displayColours = product.colours.slice(0, 3);
-  const extraColours = product.colours.length - 3;
-  const hasRealImage = product.images && product.images[0] && (product.images[0].startsWith('http') || product.images[0].startsWith('/'));
-  const firstImage = hasRealImage ? product.images[0] : null;
+  const displayColours = (product.colours || []).slice(0, 3);
+  const extraColours = (product.colours || []).length - 3;
+  let selectedColour = displayColours[0]?.name || 'Standard';
+
+  const isComingSoon = Boolean(
+    product.isComingSoon ||
+      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
+  );
+
+  function resolveCardImageForColour(colourName) {
+    const byColour =
+      product.primaryImageByColour?.[colourName] ||
+      product.imagesByColour?.[colourName]?.[0];
+    if (byColour && (byColour.startsWith('http') || byColour.startsWith('/'))) return byColour;
+    if (product.images && product.images[0] && (product.images[0].startsWith('http') || product.images[0].startsWith('/'))) {
+      return product.images[0];
+    }
+    return null;
+  }
+
+  const firstImage = resolveCardImageForColour(selectedColour);
+  const imgAttrs = firstImage
+    ? buildResponsiveImageAttrs(firstImage, {
+        widths: [240, 400, 640],
+        sizes: '(max-width: 640px) 46vw, (max-width: 1024px) 31vw, 320px',
+        defaultWidth: 400,
+      })
+    : null;
+  const productHref = `#product/${product.slug}${selectedColour && selectedColour !== 'Standard' ? `?colour=${encodeURIComponent(selectedColour)}` : ''}`;
 
   const discountPercent = product.compareAtPrice && product.compareAtPrice > product.price 
     ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100) 
@@ -265,28 +305,51 @@ export function createProductCard(product) {
 
     <!-- Thumbnail Container with 3:4 aspect ratio -->
     <div class="relative bg-zinc-100 overflow-hidden aspect-[3/4] mb-2 flex-shrink-0">
-      <a href="#product/${product.slug}" class="block w-full h-full no-underline hover:no-underline" aria-label="View ${product.name}">
+      <a href="${productHref}" class="card-product-link block w-full h-full no-underline hover:no-underline" aria-label="View ${product.name}">
         ${
-          firstImage
-            ? `<img src="${firstImage}" alt="${product.name}" width="600" height="600" class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" data-fallback-name="${product.name}" data-fallback-mode="${product.mode}" />`
+          firstImage && imgAttrs
+            ? `<img src="${imgAttrs.src}" ${imgAttrs.srcset ? `srcset="${imgAttrs.srcset}" sizes="${imgAttrs.sizes}"` : ''} alt="${product.name}" width="400" height="533" class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" onerror="if(this.src!=='${imgAttrs.fallbackSrc}'){this.removeAttribute('srcset');this.src='${imgAttrs.fallbackSrc}';}" data-fallback-name="${product.name}" data-fallback-mode="${product.mode}" />`
             : makePlaceholderSVG(product.name, product.mode)
         }
       </a>
 
-      <!-- Badges: Top Left with Live Scarcity Radar Pulse -->
+      <!-- Badges: Top Left (aligned with BEAR monochrome & SOW terracotta/cream UI) -->
       <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 pointer-events-none">
-        ${isNewArrival ? `
-          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-950/90 backdrop-blur-md text-white font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border border-white/20">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        ${isComingSoon ? `
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
+            product.mode === 'sow'
+              ? 'bg-[#332923]/90 text-[#FAF7F5] border-[#E8DDD3]/25'
+              : 'bg-zinc-950/90 text-white border-white/15'
+          }">
+            <span>Preorder</span>
+          </span>
+        ` : ''}
+        ${!isComingSoon && isNewArrival ? `
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
+            product.mode === 'sow'
+              ? 'bg-[#FAF7F5]/95 text-[#332923] border-[#E8DDD3]'
+              : 'bg-white/95 text-zinc-950 border-zinc-200/80'
+          }">
+            <span class="w-1.5 h-1.5 rounded-full ${product.mode === 'sow' ? 'bg-[#80534C]' : 'bg-zinc-950'}"></span>
             <span>NEW ARRIVAL</span>
           </span>
         ` : ''}
-        ${product.bestseller ? '<span class="px-2 py-0.5 rounded-full bg-amber-500 text-white font-headline text-[9px] uppercase font-bold tracking-wider shadow-xs">Top Seller</span>' : ''}
-        ${(product.bestseller || (product.rating && product.rating >= 4.8)) ? `
-          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md text-amber-300 font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border border-amber-400/30">
+        ${product.bestseller ? `
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
+            product.mode === 'sow'
+              ? 'bg-[#80534C]/95 text-white border-white/20'
+              : 'bg-zinc-950/90 text-white border-white/15'
+          }">Top Seller</span>
+        ` : ''}
+        ${product.bestseller ? `
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full backdrop-blur-md font-headline text-[8.5px] uppercase font-bold tracking-wider shadow-xs border ${
+            product.mode === 'sow'
+              ? 'bg-[#332923]/90 text-[#FAF7F5] border-[#E8DDD3]/25'
+              : 'bg-zinc-900/85 text-zinc-100 border-white/15'
+          }">
             <span class="relative flex h-1.5 w-1.5">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-90"></span>
-              <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full ${product.mode === 'sow' ? 'bg-[#ffc3bb]' : 'bg-white'} opacity-80"></span>
+              <span class="relative inline-flex rounded-full h-1.5 w-1.5 ${product.mode === 'sow' ? 'bg-[#ffc3bb]' : 'bg-white'}"></span>
             </span>
             <span>High Demand</span>
           </span>
@@ -300,11 +363,13 @@ export function createProductCard(product) {
         </svg>
       </button>
 
-      <!-- Rating chip: Bottom Left -->
-      <div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-full bg-black/75 backdrop-blur-xs text-white font-headline text-[10px] font-bold flex items-center gap-1 shadow-xs">
-        <svg class="w-3 h-3 text-amber-400 fill-current" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-        <span>${product.rating || '4.8'}</span>
-      </div>
+      <!-- Rating chip: Bottom Left (ONLY shown when genuine published reviews exist) -->
+      ${Number(product.reviewCount || 0) > 0 && Number(product.rating || 0) > 0 ? `
+        <div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-full bg-black/75 backdrop-blur-xs text-white font-headline text-[10px] font-bold flex items-center gap-1 shadow-xs">
+          <svg class="w-3 h-3 text-amber-400 fill-current" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+          <span>${Number(product.rating).toFixed(1)}</span>
+        </div>
+      ` : ''}
     </div>
 
     <!-- Product Details -->
@@ -315,8 +380,10 @@ export function createProductCard(product) {
       </div>
 
       <h2 class="text-xs sm:text-sm font-semibold text-zinc-900 line-clamp-1 hover:text-black min-w-0">
-        <a href="#product/${product.slug}" class="no-underline hover:no-underline text-zinc-900 hover:text-black block truncate">${product.name}</a>
+        <a href="${productHref}" class="card-product-link no-underline hover:no-underline text-zinc-900 hover:text-black block truncate">${product.name}</a>
       </h2>
+
+      ${isComingSoon ? `<p class="text-[10px] text-zinc-400 font-medium mt-0.5 truncate">Preorder · Design mockup shown</p>` : ''}
 
       <!-- Price Row -->
       <div class="flex items-baseline gap-1.5 mt-1 overflow-hidden">
@@ -325,23 +392,25 @@ export function createProductCard(product) {
         ${discountPercent ? `<span class="text-[10px] font-bold shrink-0 ${product.mode === 'sow' ? 'text-[#80534C]' : 'text-green-700'}">${discountPercent}% off</span>` : ''}
       </div>
 
-      <!-- Color Swatches & Quick Add Button Row -->
-      <div class="flex items-center justify-between mt-auto pt-2 border-t border-zinc-100 overflow-hidden">
-        <div class="flex items-center gap-1.5 overflow-hidden">
+      <!-- Color Swatches Row (dedicated wrapping row with touch-safe hit area for 360px 2-col grids) -->
+      <div class="mt-auto pt-2 border-t border-zinc-100 relative z-20 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-h-[24px]" data-purpose="card-swatches">
           ${displayColours
             .map(
               (c, i) =>
-                `<span class="w-3 h-3 rounded-full border-2 shrink-0 ${i === 0 ? 'border-zinc-500' : 'border-transparent'}" style="background-color:${c.hex}" title="${c.name}"></span>`
+                `<button type="button" class="card-swatch-btn w-5 h-5 rounded-full border-2 shrink-0 cursor-pointer touch-manipulation transition-transform active:scale-95 ${i === 0 ? 'border-zinc-900 ring-1 ring-zinc-900/30' : 'border-zinc-300'}" style="background-color:${c.hex}; touch-action: manipulation;" title="${c.name}" aria-label="Select colour ${c.name}" aria-pressed="${i === 0 ? 'true' : 'false'}" data-colour="${c.name}"></button>`
             )
             .join('')}
-          ${extraColours > 0 ? `<span class="text-[9px] text-zinc-400 font-bold shrink-0">+${extraColours}</span>` : ''}
+          ${extraColours > 0 ? `<span class="text-[10px] text-zinc-400 font-bold shrink-0">+${extraColours}</span>` : ''}
         </div>
 
-        <button class="card-add-btn shrink-0 px-2.5 py-1 rounded-full ${
-          product.mode === 'sow' ? 'bg-[#80534C]' : 'bg-black'
-        } text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all shadow-xs cursor-pointer" type="button">
-          + ADD
-        </button>
+        <div class="flex items-center justify-between">
+          <button class="card-add-btn w-full px-2.5 py-1.5 rounded-full ${
+            product.mode === 'sow' ? 'bg-[#80534C]' : 'bg-black'
+          } text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all shadow-xs cursor-pointer" type="button">
+            ${isComingSoon ? '+ PREORDER' : '+ ADD TO BAG'}
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -378,9 +447,57 @@ export function createProductCard(product) {
     }
   });
 
-  // Add to Bag click -> Opens the responsive Quick-Add Bottom Sheet
+  // Color swatch click -> switches card photo and carries selected colour to PDP link
+  const swatchBtns = card.querySelectorAll('.card-swatch-btn');
+  const productLinks = card.querySelectorAll('.card-product-link');
+  swatchBtns.forEach((sw) => {
+    // Prevent touch/pointer from bubbling to card links or hover handlers on 360px mobile
+    ['pointerdown', 'touchstart'].forEach((evt) => {
+      sw.addEventListener(evt, (e) => {
+        e.stopPropagation();
+      }, { passive: true });
+    });
+    sw.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextColour = sw.dataset.colour;
+      if (!nextColour) return;
+      selectedColour = nextColour;
+
+      swatchBtns.forEach((b) => {
+        b.classList.remove('border-zinc-900', 'ring-1', 'ring-zinc-900/30');
+        b.classList.add('border-zinc-300');
+        b.setAttribute('aria-pressed', 'false');
+      });
+      sw.classList.add('border-zinc-900', 'ring-1', 'ring-zinc-900/30');
+      sw.classList.remove('border-zinc-300');
+      sw.setAttribute('aria-pressed', 'true');
+
+      const nextUrl = `#product/${product.slug}?colour=${encodeURIComponent(selectedColour)}`;
+      productLinks.forEach((lnk) => lnk.setAttribute('href', nextUrl));
+
+      const nextImgUrl = resolveCardImageForColour(selectedColour);
+      if (img && nextImgUrl) {
+        const nextAttrs = buildResponsiveImageAttrs(nextImgUrl, {
+          widths: [240, 400, 640],
+          sizes: '(max-width: 640px) 46vw, (max-width: 1024px) 31vw, 320px',
+          defaultWidth: 400,
+        });
+        if (nextAttrs.srcset) {
+          img.setAttribute('srcset', nextAttrs.srcset);
+          img.setAttribute('sizes', nextAttrs.sizes);
+        } else {
+          img.removeAttribute('srcset');
+          img.removeAttribute('sizes');
+        }
+        img.src = nextAttrs.src;
+      }
+    });
+  });
+
+  // Add to Bag / Preorder click -> Opens the responsive Quick-Add Bottom Sheet
   const addBtn = card.querySelector('.card-add-btn');
-  addBtn.addEventListener('click', (e) => {
+  addBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     cartAddFeedback(addBtn);

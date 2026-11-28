@@ -1,25 +1,51 @@
-import { products as fallbackProducts } from '../data/products.js';
 import { collections } from '../data/collections.js';
-import { remember } from './cacheService.js';
+import { remember, invalidate } from './cacheService.js';
 import { API_V1 } from '../config/api.js';
 
 const API_BASE = API_V1;
+
+let catalogStatus = {
+  source: 'live', // 'live' | 'empty' | 'error'
+  lastError: null,
+};
+
+export function getCatalogStatus() {
+  return { ...catalogStatus, isStale: catalogStatus.source === 'error' };
+}
+
+export function retryCatalogLoad() {
+  invalidate('all_live_products');
+  return fetchAllLiveProducts();
+}
 
 async function fetchAllLiveProducts() {
   return remember('all_live_products', async () => {
     try {
       const res = await fetch(`${API_BASE}/products`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          return json.data.map(normalizeProduct);
-        }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        catalogStatus = {
+          source: json.data.length === 0 ? 'empty' : 'live',
+          lastError: null,
+        };
+        return json.data.map(normalizeProduct);
+      }
+      throw new Error('Invalid products response');
     } catch (err) {
-      console.warn('[BEAR Store] Could not reach products API, using static fallback:', err.message);
+      catalogStatus = {
+        source: 'error',
+        lastError: err.message,
+      };
+      throw err;
     }
-    return fallbackProducts.map(normalizeProduct);
   }, 2 * 60 * 1000);
+}
+
+export async function getAllActiveProducts() {
+  return fetchAllLiveProducts();
 }
 
 function normalizeProduct(p) {
@@ -58,10 +84,13 @@ function normalizeProduct(p) {
     fabric: p.fabric || p.fabric_details || p.fabricDetails || null,
     care: p.care || p.care_instructions || p.careInstructions || null,
     delivery: p.delivery || p.delivery_info || p.deliveryInfo || null,
-    rating: p.rating || 4.8,
-    reviewCount: p.reviewCount || 128,
+    rating: Number(p.reviewCount || 0) > 0 && p.rating ? Number(p.rating) : null,
+    reviewCount: Number(p.reviewCount || 0),
     sizes: uniqueSizes,
     variants: p.variants || p.sizes || [],
+    imagesByColour: p.imagesByColour || null,
+    primaryImageByColour: p.primaryImageByColour || null,
+    isComingSoon: Boolean(p.isComingSoon),
   };
 }
 
@@ -131,11 +160,12 @@ export async function getProductBySlug(slug) {
           return normalizeProduct(json.data);
         }
       }
+      if (res.status === 404) return null;
+      throw new Error(`HTTP ${res.status}`);
     } catch (err) {
       console.warn('[BEAR Store] Could not fetch product by slug from API:', err.message);
+      throw err;
     }
-    const found = fallbackProducts.find((p) => p.slug === slug);
-    return found ? normalizeProduct(found) : null;
   }, 60 * 1000);
 }
 

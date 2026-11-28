@@ -36,9 +36,9 @@ export function render(container, activeTab = 'privacy') {
           <p>
             When you interact with the BEAR platform, place drops in your bag, or checkout, we collect only necessary data: your name, shipping address, 10-digit mobile number, WhatsApp handle, email address, and IP address for courier fraud detection.
           </p>
-          <h3 class="font-headline text-sm font-bold uppercase text-zinc-900 pt-2">2. Payment Security</h3>
+          <h3 class="font-headline text-sm font-bold uppercase text-zinc-900 pt-2">2. Order &amp; Payment Flow</h3>
           <p>
-            We do not store your complete credit/debit card numbers, UPI PINs, or CVVs on our servers. All monetary transactions are processed through RBI-licensed PCI-DSS Level 1 compliant payment gateways (Razorpay / Cashfree) with end-to-end 256-bit encryption.
+            We currently operate a WhatsApp-assisted order flow and do not use an online payment gateway. We do not collect or store card numbers, UPI PINs, or CVVs on our servers.
           </p>
           <h3 class="font-headline text-sm font-bold uppercase text-zinc-900 pt-2">3. WhatsApp Communications</h3>
           <p>
@@ -52,7 +52,7 @@ export function render(container, activeTab = 'privacy') {
           Terms of Service &amp; Conditions
         </h2>
         <div class="space-y-4 text-xs sm:text-sm text-zinc-600 leading-relaxed">
-          <p><strong>Entity:</strong> BEAR Performance Wear Pvt Ltd (Bengaluru, Karnataka, India)</p>
+          <p><strong>Business Location:</strong> BEAR / SOW — Ambalapuzha, Alappuzha, Kerala, India — 688561</p>
           <p>
             By visiting our website and purchasing products from BEAR or SOW, you engage in our "Service" and agree to be bound by the following terms and conditions.
           </p>
@@ -85,8 +85,7 @@ export function render(container, activeTab = 'privacy') {
           </p>
           <h3 class="font-headline text-sm font-bold uppercase text-zinc-900 pt-2">2. Refund Timeline</h3>
           <p>
-            Prepaid orders: Full refund credited back to your original source (Bank / UPI / Card) within 24–48 hours of return inspection.<br/>
-            COD orders: Refund sent instantly via automated UPI payment link or bank NEFT upon doorstep pickup.
+            Approved refunds are coordinated directly via WhatsApp after return inspection.
           </p>
         </div>
       `;

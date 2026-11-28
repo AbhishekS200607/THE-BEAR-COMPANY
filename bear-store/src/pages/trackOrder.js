@@ -7,6 +7,7 @@ import { getDemoOrders } from '../services/accountService.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { showToast } from '../components/toast.js';
 import { API_V1 } from '../config/api.js';
+import { lookupExactPincode } from '../services/pincodeLookupService.js';
 
 export function render(container) {
   const page = document.createElement('div');
@@ -15,18 +16,18 @@ export function render(container) {
   page.innerHTML = `
     <!-- Header -->
     <div class="text-center max-w-xl mx-auto mb-10">
-      <p class="font-headline text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">LOGISTICS &amp; AIR DISPATCH</p>
-      <h1 class="font-headline text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-zinc-950">Track Your Drop</h1>
-      <p class="text-xs sm:text-sm text-zinc-500 mt-2">Enter your BEAR order reference or verify express transit speed for your Indian PIN code.</p>
+      <p class="font-headline text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">ORDER &amp; COURIER TRACKING</p>
+      <h1 class="font-headline text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-zinc-950">Track Your Order</h1>
+      <p class="text-xs sm:text-sm text-zinc-500 mt-2">Enter your BEAR order reference and mobile number, or validate your 6-digit PIN code format.</p>
     </div>
 
-    <!-- Dual Tab System: Track by Order OR Check PIN Code -->
+    <!-- Dual Tab System: Track by Order OR Check PIN Format -->
     <div class="flex items-center justify-center gap-2 mb-8">
       <button id="tab-btn-order" class="px-5 py-2 rounded-full text-xs font-bold font-headline uppercase tracking-wider bg-black text-white shadow-xs transition-colors cursor-pointer">
         Track Existing Order
       </button>
       <button id="tab-btn-pincode" class="px-5 py-2 rounded-full text-xs font-bold font-headline uppercase tracking-wider bg-zinc-100 text-zinc-600 hover:text-black transition-colors cursor-pointer">
-        Check PIN Serviceability
+        Postal Lookup
       </button>
     </div>
 
@@ -73,39 +74,36 @@ export function render(container) {
       <div id="tracking-result-mount" class="mt-8 pt-6 border-t border-zinc-100 hidden"></div>
     </div>
 
-    <!-- Panel 2: PIN Code Lookup (Hidden by default) -->
+    <!-- Panel 2: Postal Lookup (Hidden by default) -->
     <div id="panel-pincode" class="hidden bg-white border border-zinc-200 rounded-2xl p-5 sm:p-8 shadow-xs">
       <h2 class="font-headline text-sm font-bold uppercase tracking-wider text-zinc-950 mb-4 pb-2 border-b border-zinc-100 flex items-center gap-2">
         <span class="material-symbols-outlined text-[18px]">pin_drop</span>
-        <span>Check PIN Code Serviceability</span>
+        <span>Postal PIN Code Lookup</span>
       </h2>
-      <p class="text-xs text-zinc-500 mb-4">We deliver across 19,000+ Indian PIN codes via Pan-India Priority Air Express cargo.</p>
+      <p class="text-xs text-zinc-500 mb-4">Look up post offices, district, and state for a 6-digit Indian PIN code. Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.</p>
       
       <form id="pincode-form" class="flex flex-col sm:flex-row gap-3">
         <input 
           type="text" 
           id="pincode-input" 
           maxlength="6" 
-          placeholder="Enter 6-digit Indian PIN Code (e.g. 560001, 110001)" 
+          inputmode="numeric"
+          placeholder="Enter 6-digit Indian PIN Code (e.g. 688561, 110001)" 
           required 
           class="flex-1 px-4 py-2.5 rounded-lg border border-zinc-200 text-xs text-zinc-900 font-mono focus:outline-none focus:border-black transition-colors" 
         />
         <button type="submit" class="px-6 py-2.5 bg-black text-white rounded-full font-headline text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors shadow-sm cursor-pointer shrink-0">
-          Check Speed
+          Look Up PIN
         </button>
       </form>
 
       <div id="pincode-result" class="mt-6 pt-4 border-t border-zinc-100 hidden">
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-          <span class="material-symbols-outlined text-emerald-700 text-xl">verified</span>
-          <div>
-            <p class="font-headline text-xs font-bold text-emerald-950 uppercase">Express Air Service Active</p>
-            <p class="text-xs text-emerald-800 mt-0.5" id="pincode-msg">PIN Code is serviced directly via Pan-India Express Air Delivery.</p>
-            <div class="flex items-center gap-4 mt-2 text-[11px] text-emerald-900 font-medium flex-wrap">
-              <span>⚡ Air Express: 24–48 Hours</span>
-              <span>💵 Cash on Delivery (COD): Active</span>
-              <span>🔄 7-Day Doorstep Swaps: Active</span>
-            </div>
+        <div class="p-4 rounded-xl bg-zinc-50 border border-zinc-200 flex items-start gap-3">
+          <span class="material-symbols-outlined text-zinc-700 text-xl">local_post_office</span>
+          <div class="flex-1 min-w-0">
+            <p class="font-headline text-xs font-bold text-zinc-950 uppercase" id="pincode-title">Postal Lookup Result</p>
+            <p class="text-xs text-zinc-600 mt-0.5" id="pincode-msg">Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.</p>
+            <div id="pincode-offices-list" class="mt-3 space-y-1.5"></div>
           </div>
         </div>
       </div>
@@ -209,11 +207,15 @@ export function render(container) {
         return;
       }
 
-      const orderRef = liveOrder ? liveOrder.order_number : (matched.orderNumber || matched.id);
-      const orderStatus = liveOrder ? liveOrder.status : (matched.status || 'pending_whatsapp');
-      const awbNumber = liveOrder?.tracking_number || matched.tracking_number || matched.awbNumber || null;
-      const carrierName = liveOrder?.carrier_name || matched.carrier_name || (awbNumber ? 'EXPRESS AIR' : 'Pending Allocation');
-      const trackingUrl = liveOrder?.tracking_url || matched.tracking_url || null;
+      const orderRef = liveOrder?.orderNumber || liveOrder?.order_number || matched.orderNumber || matched.id;
+      const orderStatus = String(liveOrder?.status || matched.status || 'pending_whatsapp').toLowerCase();
+      const awbNumber = liveOrder?.trackingNumber || liveOrder?.tracking_number || matched.trackingNumber || matched.tracking_number || matched.awbNumber || null;
+      const carrierName = liveOrder?.carrier || liveOrder?.carrier_name || matched.carrier || matched.carrier_name || null;
+      const trackingUrl = liveOrder?.trackingUrl || liveOrder?.tracking_url || matched.trackingUrl || matched.tracking_url || null;
+      const dispatchedAtRaw = liveOrder?.dispatchedAt || liveOrder?.dispatched_at || matched.dispatchedAt || matched.dispatched_at || null;
+      const dispatchedDateStr = dispatchedAtRaw
+        ? new Date(dispatchedAtRaw).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+        : null;
 
       // Status text & badge
       let statusBadge = '';
@@ -221,7 +223,14 @@ export function render(container) {
         statusBadge = `
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase font-headline mt-0.5">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span>Awaiting WhatsApp Confirmation</span>
+            <span>Awaiting Store Confirmation</span>
+          </span>
+        `;
+      } else if (orderStatus === 'confirmed' || orderStatus === 'processing') {
+        statusBadge = `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-900 text-[10px] font-bold uppercase font-headline mt-0.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-zinc-700"></span>
+            <span>${orderStatus === 'confirmed' ? 'Confirmed · Preparing Dispatch' : 'Processing · Packing'}</span>
           </span>
         `;
       } else if (orderStatus === 'delivered') {
@@ -231,61 +240,80 @@ export function render(container) {
             <span>Delivered</span>
           </span>
         `;
+      } else if (orderStatus === 'cancelled' || orderStatus === 'expired') {
+        statusBadge = `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-800 text-[10px] font-bold uppercase font-headline mt-0.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+            <span>Cancelled / Expired</span>
+          </span>
+        `;
       } else {
         statusBadge = `
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase font-headline mt-0.5">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>In Transit (Air Express)</span>
+            <span>Dispatched</span>
           </span>
         `;
       }
 
+      const isConfirmed = ['confirmed', 'processing', 'shipped', 'out_for_delivery', 'delivered'].includes(orderStatus);
+      const isDispatched = ['shipped', 'out_for_delivery', 'delivered'].includes(orderStatus) || Boolean(awbNumber || dispatchedDateStr);
+
       trackResultMount.innerHTML = `
         <!-- Logistics Banner -->
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 p-4 sm:p-5 rounded-xl border border-zinc-200 mb-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-zinc-50 p-4 sm:p-5 rounded-xl border border-zinc-200 mb-6">
           <div>
             <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 font-headline">Order Reference</span>
             <p class="font-mono text-xs font-bold text-zinc-950">${orderRef}</p>
           </div>
           <div>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 font-headline">Air Courier AWB</span>
-            ${awbNumber 
-              ? `<p class="font-mono text-xs font-bold text-zinc-900">${carrierName} • <a href="${trackingUrl || '#'}" target="_blank" rel="noopener" class="underline text-black hover:text-zinc-600">${awbNumber}</a></p>`
-              : `<p class="font-mono text-xs text-zinc-500 font-semibold">Assigned upon air dispatch</p>`
+            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 font-headline">Courier &amp; Consignment</span>
+            ${awbNumber || carrierName
+              ? `<p class="font-mono text-xs font-bold text-zinc-900">
+                  ${carrierName || 'Standard Courier'}${awbNumber ? ` • ${trackingUrl ? `<a href="${trackingUrl}" target="_blank" rel="noopener noreferrer" class="underline text-black hover:text-zinc-600">${awbNumber}</a>` : awbNumber}` : ''}
+                </p>
+                ${dispatchedDateStr ? `<p class="text-[11px] text-zinc-500 mt-0.5">Dispatched: ${dispatchedDateStr}</p>` : ''}
+                ${trackingUrl && !awbNumber ? `<a href="${trackingUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] underline text-black">Open Tracking Link</a>` : ''}`
+              : `<p class="font-mono text-xs text-zinc-500 font-semibold">Pending dispatch assignment</p>`
             }
           </div>
           <div>
             <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 font-headline">Status</span>
-            ${statusBadge}
+            <div>${statusBadge}</div>
           </div>
         </div>
 
-        <!-- 4-Stage Express Transit Stepper -->
+        <!-- Actual Order Milestones -->
         <div class="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-zinc-200 mb-6">
-          <!-- Step 1 -->
           <div class="relative">
             <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${orderStatus === 'pending_whatsapp' ? 'bg-amber-500 text-white' : 'bg-black text-white'} flex items-center justify-center text-[10px] font-bold">✓</span>
-            <p class="text-xs font-bold text-zinc-950 font-headline">Order Placed &amp; Stock Reserved</p>
-            <p class="text-[11px] text-zinc-500">BEAR Fulfillment Central — WhatsApp verification synced</p>
+            <p class="text-xs font-bold text-zinc-950 font-headline">Order Submitted</p>
+            <p class="text-[11px] text-zinc-500">${orderStatus === 'pending_whatsapp' ? 'Awaiting store confirmation on WhatsApp.' : 'Order received and recorded.'}</p>
           </div>
-          <!-- Step 2 -->
+
           <div class="relative">
-            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${orderStatus === 'pending_whatsapp' ? 'bg-zinc-200 text-zinc-400' : 'bg-black text-white'} flex items-center justify-center text-[10px] font-bold">✓</span>
-            <p class="text-xs font-bold text-zinc-950 font-headline">Dispatched via Priority Air Express</p>
-            <p class="text-[11px] text-zinc-500">Air Cargo Logistics Terminal — Airway Bill Generated</p>
+            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${isConfirmed ? 'bg-black text-white' : 'bg-zinc-200 text-zinc-400'} flex items-center justify-center text-[10px] font-bold">${isConfirmed ? '✓' : '○'}</span>
+            <p class="text-xs font-bold ${isConfirmed ? 'text-zinc-950' : 'text-zinc-500'} font-headline">Store Confirmed</p>
+            <p class="text-[11px] text-zinc-500">${isConfirmed ? 'Confirmed by store team. Preparing for courier handover.' : 'Pending WhatsApp confirmation of availability and shipping charges.'}</p>
           </div>
-          <!-- Step 3 -->
+
           <div class="relative">
-            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${['shipped', 'delivered'].includes(orderStatus) ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-400'} flex items-center justify-center text-[10px] font-bold">●</span>
-            <p class="text-xs font-bold ${['shipped', 'delivered'].includes(orderStatus) ? 'text-emerald-700' : 'text-zinc-500'} font-headline">In Transit — Reached Destination City Hub</p>
-            <p class="text-[11px] text-zinc-500">Sorted for express doorstep delivery</p>
+            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${isDispatched ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-400'} flex items-center justify-center text-[10px] font-bold">${isDispatched ? '✓' : '○'}</span>
+            <p class="text-xs font-bold ${isDispatched ? 'text-emerald-700' : 'text-zinc-500'} font-headline">Dispatched via Standard Courier</p>
+            <p class="text-[11px] text-zinc-500">
+              ${isDispatched
+                ? `${carrierName ? `Courier: ${carrierName}` : 'Dispatched'}${awbNumber ? ` · Consignment: ${awbNumber}` : ''}${dispatchedDateStr ? ` · Date: ${dispatchedDateStr}` : ''}`
+                : 'Courier partner and consignment number will appear here after dispatch.'}
+            </p>
           </div>
-          <!-- Step 4 -->
+
+          ${orderStatus === 'delivered' ? `
           <div class="relative">
-            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full ${orderStatus === 'delivered' ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-400'} flex items-center justify-center text-[10px] font-bold">${orderStatus === 'delivered' ? '✓' : '○'}</span>
-            <p class="text-xs font-bold ${orderStatus === 'delivered' ? 'text-emerald-700' : 'text-zinc-400'} font-headline">Out for Doorstep Delivery</p>
-            <p class="text-[11px] text-zinc-400">${orderStatus === 'delivered' ? 'Successfully handed over to customer' : 'Courier delivery agent out for final mile'}</p>
+            <span class="absolute -left-6 top-1 w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">✓</span>
+            <p class="text-xs font-bold text-emerald-700 font-headline">Delivered</p>
+            <p class="text-[11px] text-zinc-500">Order marked as delivered.</p>
           </div>
+          ` : ''}
         </div>
 
         <!-- Support note -->
@@ -298,20 +326,50 @@ export function render(container) {
     }, 350);
   });
 
-  // PIN Code Form Execution
+  // Postal Lookup Form Execution
   const pinForm = page.querySelector('#pincode-form');
   const pinResult = page.querySelector('#pincode-result');
   const pinInput = page.querySelector('#pincode-input');
+  const pinTitle = page.querySelector('#pincode-title');
   const pinMsg = page.querySelector('#pincode-msg');
+  const pinOfficesList = page.querySelector('#pincode-offices-list');
 
-  pinForm?.addEventListener('submit', (e) => {
+  pinForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const pin = pinInput.value.trim();
-    if (pin.length === 6 && /^\d{6}$/.test(pin)) {
-      pinMsg.textContent = `PIN Code ${pin} is serviced via Pan-India Priority Air Express. Complimentary express shipping confirmed.`;
-      pinResult?.classList.remove('hidden');
-    } else {
+    if (!/^\d{6}$/.test(pin)) {
       showToast('Please enter a valid 6-digit Indian PIN code', 'error');
+      return;
+    }
+
+    pinResult?.classList.remove('hidden');
+    if (pinTitle) pinTitle.textContent = `Looking up ${pin}...`;
+    if (pinMsg) pinMsg.textContent = 'Checking postal directory...';
+    if (pinOfficesList) pinOfficesList.innerHTML = '';
+
+    try {
+      const data = await lookupExactPincode(pin);
+      const offices = data.results || [];
+      if (offices.length > 0) {
+        if (pinTitle) pinTitle.textContent = `Postal Match Found · ${pin}`;
+        if (pinMsg) pinMsg.textContent = 'Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.';
+        if (pinOfficesList) {
+          pinOfficesList.innerHTML = offices
+            .map(
+              (o) => `<div class="text-xs text-zinc-800 bg-white border border-zinc-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                <span><strong>${o.postOffice}</strong> · ${o.district}, ${o.state}</span>
+                <span class="font-mono text-[11px] font-bold text-zinc-600">${o.pincode}</span>
+              </div>`
+            )
+            .join('');
+        }
+      } else {
+        if (pinTitle) pinTitle.textContent = `No Postal Record Found · ${pin}`;
+        if (pinMsg) pinMsg.textContent = 'No postal match found in directory. Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.';
+      }
+    } catch {
+      if (pinTitle) pinTitle.textContent = `PIN ${pin} — Lookup Unavailable`;
+      if (pinMsg) pinMsg.textContent = 'Postal directory lookup is temporarily unavailable. Delivery availability, charges, and estimated timing will be confirmed on WhatsApp.';
     }
   });
 

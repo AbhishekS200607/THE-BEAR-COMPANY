@@ -12,7 +12,7 @@ import {
   generateWhatsAppCancellationMessage,
 } from '../services/accountService.js';
 import { getWishlist, removeFromWishlist, toggleWishlist } from '../state/store.js';
-import { products } from '../data/products.js';
+import { getAllActiveProducts } from '../services/productService.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { createProductCard } from '../components/productCard.js';
 import { showToast } from '../components/toast.js';
@@ -45,9 +45,15 @@ export async function render(container) {
   const page = document.createElement('div');
   page.className = 'w-full flex flex-col pt-20 md:pt-24 pb-32';
 
+  let activeProducts = [];
+  getAllActiveProducts().then((list) => {
+    activeProducts = list || [];
+    if (activeSection === 'wishlist') renderView();
+  }).catch(() => {});
+
   function getSectionContent(id) {
     const wishlistIds = getWishlist();
-    const wishlistedProducts = products.filter((p) => wishlistIds.includes(p.id));
+    const wishlistedProducts = activeProducts.filter((p) => wishlistIds.includes(p.id));
 
     switch (id) {
       case 'dashboard':
@@ -600,7 +606,7 @@ export async function render(container) {
       const grid = page.querySelector('#account-wishlist-grid');
       if (grid) {
         const wishlistIds = getWishlist();
-        const wishlistedProducts = products.filter((p) => wishlistIds.includes(p.id));
+        const wishlistedProducts = activeProducts.filter((p) => wishlistIds.includes(p.id));
         wishlistedProducts.forEach((p) => {
           grid.appendChild(createProductCard(p));
         });

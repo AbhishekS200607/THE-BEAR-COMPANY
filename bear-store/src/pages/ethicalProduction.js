@@ -18,7 +18,7 @@ export function render(container) {
       <div class="p-5 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
         <span class="text-3xl font-extrabold font-headline text-zinc-950">100%</span>
         <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 font-headline mt-1">Made In India</p>
-        <p class="text-[11px] text-zinc-500 mt-0.5">Tiruppur &amp; Bengaluru hubs</p>
+        <p class="text-[11px] text-zinc-500 mt-0.5">Crafted in India</p>
       </div>
 
       <div class="p-5 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
@@ -50,9 +50,9 @@ export function render(container) {
       </div>
 
       <div class="p-6 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
-        <h3 class="font-headline text-base font-bold uppercase text-zinc-950 mb-2">Bengaluru Cut &amp; Stitch Atelier</h3>
+        <h3 class="font-headline text-base font-bold uppercase text-zinc-950 mb-2">Cut &amp; Stitch Production</h3>
         <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-          Garment assembly occurs in our climate-controlled facility in Peenya, Bengaluru. Master patternmakers and sewing technicians receive comprehensive health insurance, paid maternal leave, ergonomic seating, and salaries 80% higher than the state minimum wage threshold.
+          Garment assembly is handled with domestic manufacturing partners focused on consistent stitching quality, safe working conditions, and fair compensation.
         </p>
       </div>
 

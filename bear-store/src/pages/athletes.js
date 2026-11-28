@@ -22,7 +22,7 @@ export function render(container) {
 
       <div class="p-6 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
         <span class="text-xl font-bold font-headline text-zinc-950 block mb-2">02. Prototype Testing</span>
-        <p class="text-xs text-zinc-600 leading-relaxed">Direct input into our Bengaluru design lab. Wear-test alpha samples in high-intensity training environments.</p>
+        <p class="text-xs text-zinc-600 leading-relaxed">Direct input into our Kerala design desk. Wear-test alpha samples in high-intensity training environments.</p>
       </div>
 
       <div class="p-6 bg-white border border-zinc-200 rounded-none sm:rounded-sm">
@@ -62,7 +62,7 @@ export function render(container) {
           </div>
           <div>
             <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1 font-headline">Primary City of Training</label>
-            <input type="text" id="ath-city" placeholder="e.g. Mumbai, Bengaluru, Delhi" required class="w-full px-3.5 py-2.5 rounded-none sm:rounded-sm border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black" />
+            <input type="text" id="ath-city" placeholder="e.g. Kochi, Mumbai, Delhi" required class="w-full px-3.5 py-2.5 rounded-none sm:rounded-sm border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-black" />
           </div>
         </div>
 

@@ -19,7 +19,7 @@ export function render(container) {
         "WE DO NOT DESIGN GEAR TO CAPTIVATE RUNWAYS. WE ASSEMBLE APPAREL AS ARCHITECTURAL ARMOUR FOR THOSE WHO FIND FREEDOM IN ROUTINE, SWEAT, AND DISCIPLINE."
       </p>
       <div class="flex items-center gap-2 mt-6 pt-6 border-t border-zinc-800">
-        <span class="font-headline text-xs uppercase font-bold text-zinc-400 tracking-wider">BEAR DESIGN LAB • BENGALURU, INDIA</span>
+        <span class="font-headline text-xs uppercase font-bold text-zinc-400 tracking-wider">BEAR &amp; SOW • AMBALAPUZHA, ALAPPUZHA, KERALA</span>
       </div>
     </div>
 
@@ -31,7 +31,7 @@ export function render(container) {
           Fabric Density Dictates Dignity
         </h2>
         <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-          Fast-fashion relies on lightweight 140 GSM poly-blends that deteriorate after three machine washes. We reject disposable textiles. Our minimum threshold is 260 GSM combed cotton and 240 GSM four-way nylon ribbing. Heavier yarns maintain structural form over deltoids and lats, resist clinging to moisture, and age gracefully.
+          Fast-fashion relies on thin blends that lose shape after a few washes. We focus on structured, comfortable silhouettes built to hold their drape through daily training and regular wear.
         </p>
       </article>
 
@@ -61,7 +61,7 @@ export function render(container) {
           Crafted in India, Built for the World
         </h2>
         <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-          India holds some of the world's finest textile craft heritage. By partnering directly with solar-powered spinning and knitting facilities in Tiruppur and Bengaluru, we cut out multinational markups and invest that value back into world-class yarn purity and fair factory wages.
+          India has a rich textile and garment-making heritage. Operating from Ambalapuzha, Alappuzha, Kerala, we work directly with domestic production partners to deliver honest, well-constructed gymwear without inflated markups.
         </p>
       </article>
     </div>

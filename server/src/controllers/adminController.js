@@ -7,11 +7,12 @@ import { sendEmail } from '../services/emailService.js';
 import { renderShipmentDispatchedEmail, renderAdminTestEmail } from '../services/emailTemplates.js';
 import { sendOrderConfirmedEmail } from '../services/orderService.js';
 import {
-  getStoredCoupons,
+  fetchStoredCoupons,
   saveStoredCoupons,
-  getStoredPromotions,
+  deleteStoredCoupon,
+  fetchStoredPromotions,
   saveStoredPromotions,
-  getStoredSettings,
+  fetchStoredSettings,
   saveStoredSettings,
   getReadNotificationIds,
   saveReadNotificationIds,
@@ -127,7 +128,7 @@ export async function handleGetOrders(req, res, next) {
 export async function handleUpdateOrderStatus(req, res, next) {
   try {
     const { id } = req.params;
-    const { status, carrierName, trackingNumber, trackingUrl, adminNotes } = req.body;
+    const { status, carrierName, trackingNumber, trackingUrl, dispatchedAt, adminNotes } = req.body;
 
     // Fetch current order to handle atomic inventory state machine transitions
     const { data: currentOrder, error: fetchErr } = await supabaseAdmin
@@ -168,7 +169,11 @@ export async function handleUpdateOrderStatus(req, res, next) {
     if (carrierName !== undefined) updates.carrier_name = carrierName || null;
     if (trackingNumber !== undefined) updates.tracking_number = trackingNumber || null;
     if (trackingUrl !== undefined) updates.tracking_url = trackingUrl || null;
-    if (status === 'shipped') updates.dispatched_at = new Date().toISOString();
+    if (dispatchedAt !== undefined) {
+      updates.dispatched_at = dispatchedAt || null;
+    } else if (status === 'shipped') {
+      updates.dispatched_at = new Date().toISOString();
+    }
     if (status === 'delivered') updates.delivered_at = new Date().toISOString();
     if (adminNotes !== undefined) updates.admin_notes = adminNotes || null;
 
@@ -228,7 +233,7 @@ export async function handleUpdateOrderStatus(req, res, next) {
             const { html, text } = renderShipmentDispatchedEmail({
               customerName: updatedOrder.customer_name,
               orderNumber: updatedOrder.order_number,
-              courierName: updatedOrder.carrier_name || 'Express Logistics',
+              courierName: updatedOrder.carrier_name || 'Standard Courier',
               trackingNumber: updatedOrder.tracking_number,
               trackingUrl: updatedOrder.tracking_url,
               storeTrackingUrl,
@@ -1106,7 +1111,7 @@ export async function handleDeleteCategory(req, res, next) {
 
 export async function handleGetDiscounts(req, res, next) {
   try {
-    const coupons = getStoredCoupons();
+    const coupons = await fetchStoredCoupons();
     return successResponse(res, coupons);
   } catch (err) {
     return next(err);
@@ -1129,7 +1134,7 @@ export async function handleCreateDiscount(req, res, next) {
     } = req.body;
 
     const formattedCode = code.trim().toUpperCase();
-    const coupons = getStoredCoupons();
+    const coupons = await fetchStoredCoupons();
 
     if (coupons.some((c) => c.code === formattedCode)) {
       return errorResponse(res, 409, `Coupon code '${formattedCode}' already exists.`);
@@ -1158,7 +1163,7 @@ export async function handleCreateDiscount(req, res, next) {
     };
 
     coupons.unshift(newCoupon);
-    saveStoredCoupons(coupons);
+    await saveStoredCoupons(coupons);
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1179,7 +1184,7 @@ export async function handleUpdateDiscount(req, res, next) {
   try {
     const { id } = req.params;
     const updates = req.body;
-    const coupons = getStoredCoupons();
+    const coupons = await fetchStoredCoupons();
     const idx = coupons.findIndex((c) => c.id === id);
 
     if (idx === -1) {
@@ -1196,7 +1201,7 @@ export async function handleUpdateDiscount(req, res, next) {
     };
 
     coupons[idx] = updated;
-    saveStoredCoupons(coupons);
+    await saveStoredCoupons(coupons);
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1216,15 +1221,14 @@ export async function handleUpdateDiscount(req, res, next) {
 export async function handleDeleteDiscount(req, res, next) {
   try {
     const { id } = req.params;
-    let coupons = getStoredCoupons();
+    const coupons = await fetchStoredCoupons();
     const existing = coupons.find((c) => c.id === id);
 
     if (!existing) {
       return errorResponse(res, 404, 'Coupon not found');
     }
 
-    coupons = coupons.filter((c) => c.id !== id);
-    saveStoredCoupons(coupons);
+    await deleteStoredCoupon(id);
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1245,7 +1249,7 @@ export async function handleDeleteDiscount(req, res, next) {
 
 export async function handleGetPromotions(req, res, next) {
   try {
-    const promos = getStoredPromotions();
+    const promos = await fetchStoredPromotions();
     return successResponse(res, promos);
   } catch (err) {
     return next(err);
@@ -1254,7 +1258,7 @@ export async function handleGetPromotions(req, res, next) {
 
 export async function handleSavePromotions(req, res, next) {
   try {
-    const saved = saveStoredPromotions(req.body);
+    const saved = await saveStoredPromotions(req.body);
 
     await logAdminAction({
       adminId: req.user?.id,
@@ -1275,7 +1279,7 @@ export async function handleSavePromotions(req, res, next) {
 
 export async function handleGetSettings(req, res, next) {
   try {
-    const settings = getStoredSettings();
+    const settings = await fetchStoredSettings();
     return successResponse(res, settings);
   } catch (err) {
     return next(err);
@@ -1284,7 +1288,7 @@ export async function handleGetSettings(req, res, next) {
 
 export async function handleSaveSettings(req, res, next) {
   try {
-    const saved = saveStoredSettings(req.body);
+    const saved = await saveStoredSettings(req.body);
 
     await logAdminAction({
       adminId: req.user?.id,

@@ -64,7 +64,15 @@ router.post('/:id/confirm', requireAdmin, handleConfirmOrder);
 // POST /api/v1/orders/:id/cancel - Authenticated cancellation with ownership check (SEC-1 Fixed)
 router.post('/:id/cancel', requireAuth, handleCancelOrder);
 
+const requestCancellationSchema = {
+  body: z.object({
+    reason: z.string().trim().min(3, 'Reason must be at least 3 characters').max(200).optional(),
+    notes: z.string().trim().max(500).optional().nullable(),
+    guestToken: z.string().trim().min(10).max(200).optional(),
+  }),
+};
+
 // POST /api/v1/orders/:id/request-cancellation - Customer requests cancellation via desk
-router.post('/:id/request-cancellation', sensitiveRateLimiter, handleRequestCancellation);
+router.post('/:id/request-cancellation', sensitiveRateLimiter, optionalAuth, validate(requestCancellationSchema), handleRequestCancellation);
 
 export default router;

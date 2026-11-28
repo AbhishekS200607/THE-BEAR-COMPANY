@@ -7,28 +7,16 @@ export function render(container) {
 
   const fabrics = [
     {
-      name: '260 GSM Ultra-Combed Cotton',
-      tag: 'BEAR SIGNATURE TEES',
-      desc: 'Sourced from long-staple Indian organic cotton fields. Double-compacted to prevent fabric pilling, yielding a clean architectural fall with zero clinging when saturated.',
-      specs: ['100% Combed Ringspun Cotton', '260 GSM Heavyweight Density', 'Bio-Washed & Silicon Softened', 'Pre-Shrunk to < 1.5% Tolerance']
+      name: 'Oversized Tee Cotton',
+      tag: 'BEAR & SOW OVERSIZED TEES',
+      desc: 'Selected for a relaxed, structured oversized drape and everyday training comfort. Confirmed fabric GSM and composition are listed on each product page once finalised.',
+      specs: ['Relaxed Drop-Shoulder Drape', 'Breathable Everyday Knit', 'Confirmed GSM Listed Per Drop', 'Pre-Order & Drop Verified']
     },
     {
-      name: 'SOW Contour 4-Way Ribbed Knit',
-      tag: 'SOW LUXURY ACTIVEWEAR',
-      desc: 'Bespoke interlock micro-rib knit engineered to provide graduated compression around the core, glutes, and thighs. Certified 100% squat-proof under direct floodlights.',
-      specs: ['75% Micro-Nylon / 25% High-Tensile Elastane', '300 GSM Interlock Knit', 'Zero-Sheer Non-See-Through Opacity', 'Four-Direction Omnidirectional Stretch']
-    },
-    {
-      name: 'Hydro-Wick Aerodynamic Poly-Blend',
-      tag: 'PERFORMANCE COMPRESSION & TANKS',
-      desc: 'Micro-capillary filaments draw sweat away from the epidermis to the outer textile layer for rapid air-evaporation, keeping body core temperature regulated during PR lifts.',
-      specs: ['88% Hydro-Polyester / 12% Spandex', 'Silver-Ion Antimicrobial Infusion', 'Fast Evaporation Dry-Rate (3x cotton)', 'Ultra-Low 180 GSM Featherweight']
-    },
-    {
-      name: 'Structured French Terry Fleece',
-      tag: 'HEAVYWEIGHT JOGGERS & HOODIES',
-      desc: 'Loopback interior knit engineered for thermal heat trapping without bulk. Breathable unbrushed terry eliminates excessive overheating in indoor gym environments.',
-      specs: ['380 GSM Heavyweight Loopback', 'Reinforced Ribbed Cuffs & Waistband', 'YKK Metal-Tipped Natural Cordage', 'Heavy Metal Hardware Reinforcements']
+      name: 'SOW Sculpted Movement Knit',
+      tag: 'SOW ACTIVEWEAR',
+      desc: 'Designed for comfortable stretch, recovery, and confidence through training and daily movement. Exact fabric blend details are confirmed per product release.',
+      specs: ['Multi-Directional Stretch', 'Supportive Contour Fit', 'Breathable Smooth Finish', 'Confirmed Specs Per Drop']
     }
   ];
 
@@ -65,30 +53,12 @@ export function render(container) {
       `).join('')}
     </div>
 
-    <!-- Lab Testing Standards Banner -->
+    <!-- Fabric Transparency Banner -->
     <div class="p-6 sm:p-8 bg-zinc-950 text-white rounded-none sm:rounded-sm">
-      <h3 class="font-headline text-base font-bold uppercase tracking-wider mb-2">Lab Verification Protocol</h3>
+      <h3 class="font-headline text-base font-bold uppercase tracking-wider mb-2">Confirmed Product Specifications</h3>
       <p class="text-xs text-zinc-400 leading-relaxed max-w-2xl">
-        Every batch run undergoes rigorous Martindale abrasion friction testing (exceeding 30,000 cycles), automated crocking colorfastness verification, and tensile stress testing before moving to garment assembly.
+        We only publish exact GSM, fabric composition, and care instructions on individual product pages once the production batch is confirmed.
       </p>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-zinc-800 text-left">
-        <div>
-          <span class="text-xl font-bold font-headline">Grade 4.5+</span>
-          <p class="text-[10px] text-zinc-400 uppercase font-headline mt-0.5">Colorfastness Rating</p>
-        </div>
-        <div>
-          <span class="text-xl font-bold font-headline">&lt; 1.5%</span>
-          <p class="text-[10px] text-zinc-400 uppercase font-headline mt-0.5">Shrinkage Tolerance</p>
-        </div>
-        <div>
-          <span class="text-xl font-bold font-headline">100+</span>
-          <p class="text-[10px] text-zinc-400 uppercase font-headline mt-0.5">Machine Wash Durability</p>
-        </div>
-        <div>
-          <span class="text-xl font-bold font-headline">0%</span>
-          <p class="text-[10px] text-zinc-400 uppercase font-headline mt-0.5">Hazardous Chemical Dyes</p>
-        </div>
-      </div>
     </div>
   `;
 

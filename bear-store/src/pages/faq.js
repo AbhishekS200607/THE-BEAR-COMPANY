@@ -10,16 +10,16 @@ export function render(container) {
       category: 'Shipping & Delivery',
       questions: [
         {
-          q: 'How fast is BEAR air express shipping?',
-          a: 'All orders are dispatched within 24 hours from our fulfillment hub in Alappuzha, Kerala. Metro cities (Mumbai, Delhi NCR, Bengaluru, Hyderabad, Chennai) receive delivery within 24-48 hours. Other regions take 2-4 business days across 19,000+ PIN codes.'
+          q: 'How does BEAR shipping and delivery work?',
+          a: 'We ship through standard courier partners such as DTDC from Ambalapuzha, Alappuzha, Kerala, India — 688561. The courier partner may vary by order. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp.'
         },
         {
           q: 'Do you charge for shipping?',
-          a: 'Standard prepaid and COD delivery is 100% FREE on all orders above ₹999 across India. For orders below ₹999, a nominal flat express transit fee of ₹99 applies.'
+          a: 'Shipping charges depend on your delivery PIN code and order details, and are confirmed with you on WhatsApp before dispatch.'
         },
         {
-          q: 'Can I track my order in real-time?',
-          a: 'Yes. As soon as your drop is dispatched, you will receive an SMS and WhatsApp tracking link with live priority courier status updates. You can also track anytime on our #track-order page.'
+          q: 'Can I track my order?',
+          a: 'Yes. Tracking details, including the courier partner and consignment number, are shared after dispatch on WhatsApp and can be viewed on our #track-order page.'
         }
       ]
     },
@@ -27,8 +27,8 @@ export function render(container) {
       category: 'Swaps & Exchanges',
       questions: [
         {
-          q: 'How does the 7-Day Doorstep Swap work?',
-          a: 'If a size does not fit you like a second skin, we provide an effortless doorstep pickup within 48 hours and dispatch your replacement size immediately with zero shipping charges.'
+          q: 'How does the 7-Day Size Swap work?',
+          a: 'If a size does not fit as expected, reach out on WhatsApp within 7 days of delivery and our team will coordinate the exchange steps and return instructions with you.'
         },
         {
           q: 'What condition should items be in?',
@@ -41,32 +41,28 @@ export function render(container) {
       ]
     },
     {
-      category: 'Fabrics & Performance',
+      category: 'Fabrics & Care',
       questions: [
         {
-          q: 'What is 260 GSM Heavyweight Cotton?',
-          a: 'Our signature BEAR tees are engineered from combed 260 GSM ultra-heavyweight cotton. It offers an architectural drape that never clings to perspiration, retains its structured silhouette through 100+ washes, and breathes naturally.'
-        },
-        {
-          q: 'What is SOW Contour fabrication?',
-          a: 'SOW luxury movement pieces use a bespoke 4-way micro-ribbed nylon/elastane blend (75/25 ratio) with zero-sheer squat-proof opacity and adaptive moisture-wicking capillary channels.'
+          q: 'Where can I check fabric and fit details?',
+          a: 'Confirmed fabric, fit, and care details are listed directly on each product page once finalised for that drop.'
         },
         {
           q: 'How should I wash BEAR and SOW pieces?',
-          a: 'Machine wash cold (30°C or below) inside out with similar darks. Do not tumble dry. Line dry in shade to preserve yarn elasticity and print resilience.'
+          a: 'Machine wash cold inside out with similar colours. Line dry in shade to help preserve fabric finish and print quality.'
         }
       ]
     },
     {
-      category: 'Payments & Security',
+      category: 'Orders & Payment Flow',
       questions: [
         {
-          q: 'Which payment methods do you support?',
-          a: 'We accept all major UPI apps (Google Pay, PhonePe, Paytm, BHIM), Credit/Debit Cards (Visa, Mastercard, RuPay, Amex), Net Banking across 50+ banks, and Cash on Delivery (COD).'
+          q: 'How do I pay for an order?',
+          a: 'We currently do not use an online payment gateway. All orders are handled through our WhatsApp-assisted flow, where our store team confirms your order, shipping charges, and payment instructions directly on WhatsApp.'
         },
         {
-          q: 'Is Cash on Delivery available everywhere?',
-          a: 'Yes, Cash on Delivery is available across 19,000+ PIN codes in India. We verify COD orders via automated WhatsApp OTP prior to dispatch.'
+          q: 'When is my order confirmed?',
+          a: 'Orders submitted on the site start as awaiting store confirmation. Our team verifies availability and confirms your order on WhatsApp before dispatch.'
         }
       ]
     }

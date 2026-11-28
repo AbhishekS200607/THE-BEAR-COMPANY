@@ -2,7 +2,7 @@ import { getCart, getCartTotal, removeFromCart, updateCartQty, subscribe, setSta
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { trapFocus, releaseFocus } from '../utils/accessibility.js';
 import { renderEmptyIllustration } from './emptyState.js';
-import { products } from '../data/products.js';
+import { getAllActiveProducts } from '../services/productService.js';
 import { addItem } from '../services/cartService.js';
 import { showToast } from './toast.js';
 
@@ -15,8 +15,6 @@ let releaseTrap = null;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchCurrentX = 0;
-
-const FREE_SHIPPING_THRESHOLD = 1999;
 
 function makePlaceholderSVG(name, mode = 'bear') {
   const bg = mode === 'sow' ? '#EFE7DF' : '#F0F0EE';
@@ -40,20 +38,23 @@ export function mount(container) {
   drawer.setAttribute('aria-labelledby', 'cart-drawer-title');
   drawer.setAttribute('aria-hidden', 'true');
 
+  let activeProducts = [];
+  getAllActiveProducts().then((list) => {
+    activeProducts = list || [];
+    render();
+  }).catch(() => {});
+
   function render() {
     const cart = getCart();
     const total = getCartTotal();
     const mode = getMode();
     const itemCount = cart.reduce((s, i) => s + (i.quantity || 1), 0);
 
-    const progressPct = Math.min(100, Math.round((total / FREE_SHIPPING_THRESHOLD) * 100));
-    const amountAway = FREE_SHIPPING_THRESHOLD - total;
-
-    // Filter recommended products (products matching current mode not in cart)
+    // Filter recommended in-stock products from active live catalogue (exclude Coming Soon items from Quick Add)
     const cartProductIds = new Set(cart.map((i) => i.id));
-    let recommendations = products.filter((p) => p.mode === mode && !cartProductIds.has(p.id));
+    let recommendations = activeProducts.filter((p) => !p.isComingSoon && p.mode === mode && !cartProductIds.has(p.id));
     if (recommendations.length < 3) {
-      recommendations = products.filter((p) => !cartProductIds.has(p.id));
+      recommendations = activeProducts.filter((p) => !p.isComingSoon && !cartProductIds.has(p.id));
     }
     const displayedRecommendations = recommendations.slice(0, 3);
 
@@ -71,24 +72,12 @@ export function mount(container) {
         </button>
       </div>
 
-      <!-- Free Shipping Upsell Progress Bar (Item 12) -->
+      <!-- Shipping Info Banner -->
       ${
         cart.length > 0
           ? `
-          <div class="px-5 py-3 bg-zinc-50 border-b border-zinc-100 text-xs">
-            <div class="flex items-center justify-between mb-1.5 font-headline">
-              <span class="text-[11px] font-bold text-zinc-700">
-                ${
-                  amountAway > 0
-                    ? `Add <strong class="text-zinc-950 font-black">${formatCurrency(amountAway)}</strong> more for Free Air Express`
-                    : `🎉 <strong class="text-emerald-700 font-bold uppercase">Free Pan-India Air Express Unlocked!</strong>`
-                }
-              </span>
-              <span class="text-[10px] font-bold text-zinc-400 font-mono">${progressPct}%</span>
-            </div>
-            <div class="w-full h-1.5 bg-zinc-200 rounded-full overflow-hidden">
-              <div class="h-full bg-black rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
-            </div>
+          <div class="px-5 py-2.5 bg-zinc-50 border-b border-zinc-100 text-[11px] text-zinc-600 leading-snug">
+            We ship through standard courier partners such as DTDC. Delivery availability, shipping charges, and estimated timing are confirmed on WhatsApp.
           </div>
         `
           : ''
@@ -182,8 +171,8 @@ export function mount(container) {
                 <span class="text-zinc-950 font-bold font-headline">${formatCurrency(total)}</span>
               </div>
               <div class="flex justify-between text-xs text-zinc-600 mb-4">
-                <span>Pan-India Priority Air</span>
-                <span class="text-emerald-700 font-bold uppercase text-[11px]">FREE (₹0)</span>
+                <span>Shipping (DTDC / Standard Courier)</span>
+                <span class="text-zinc-700 font-semibold text-[11px]">Confirmed on WhatsApp</span>
               </div>
               <a href="#checkout" id="cart-proceed-btn" class="w-full py-3.5 px-6 rounded-full bg-black hover:bg-zinc-800 text-white font-headline text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer no-underline">
                 <span>PROCEED TO CHECKOUT</span>
@@ -237,7 +226,7 @@ export function mount(container) {
     drawer.querySelectorAll('.drawer-rec-add-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pId = btn.dataset.id;
-        const targetProduct = products.find((p) => p.id === pId);
+        const targetProduct = activeProducts.find((p) => p.id === pId);
         if (targetProduct) {
           const colour = targetProduct.colours?.[0]?.name || 'Standard';
           const sizeObj = targetProduct.sizes?.find((s) => s.available) || targetProduct.sizes?.[0];

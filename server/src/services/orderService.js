@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '../config/supabase.js';
 import { env } from '../config/env.js';
-import { generateOrderFingerprint } from '../utils/crypto.js';
+import { generateOrderFingerprint, generateGuestOrderToken } from '../utils/crypto.js';
 import { generateWhatsAppHandoff } from './whatsappService.js';
 import { validateCouponCode, incrementCouponUsage } from './storePersistence.js';
 import { sendEmail } from './emailService.js';
@@ -24,13 +24,13 @@ export async function createOrder({
   const randomSuffix = `${Date.now().toString().slice(-4)}${Math.floor(1000 + Math.random() * 9000)}`;
   const orderNumber = `BEAR-${new Date().getFullYear()}-${randomSuffix}`;
 
-  // 2. Compute fingerprint of payload to prevent tampering
+  // 2. Compute fingerprint of payload (including couponCode) to prevent tampering / replay mismatch
   const fingerprint = generateOrderFingerprint(items, {
     fullName: customerName,
     mobile: customerPhone,
     line1: deliveryLine1,
     pincode: deliveryPincode,
-  });
+  }, couponCode || null);
 
   // 2b. Ensure profile exists in public.profiles to satisfy foreign key constraint if profileId is passed
   if (profileId) {
@@ -55,7 +55,7 @@ export async function createOrder({
     }
   }
 
-  // 3. Execute atomic PostgreSQL RPC on backend with service-role
+  // 3. Execute atomic PostgreSQL RPC on backend with service-role (includes atomic coupon redemption)
   const resolvedIdempotencyKey = idempotencyKey || `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const { data: orderId, error } = await supabaseAdmin.rpc('create_order_with_reservation', {
     p_order_number: orderNumber,
@@ -72,6 +72,7 @@ export async function createOrder({
     p_items: items,
     p_expiry_minutes: env.RESERVATION_EXPIRY_MINUTES || 120,
     p_customer_email: customerEmail || null,
+    p_coupon_code: couponCode || null,
   });
 
   if (error) {
@@ -97,6 +98,7 @@ export async function createOrder({
       delivery_state,
       delivery_pincode,
       subtotal_paise,
+      discount_paise,
       total_paise,
       reservation_expires_at,
       order_items (
@@ -126,37 +128,22 @@ export async function createOrder({
     order.customer_email = customerEmail.toLowerCase().trim();
   }
 
-  // 4c. Apply validated coupon discount if provided
-  let discountPaise = 0;
-  if (couponCode) {
-    const val = validateCouponCode(couponCode, order.subtotal_paise / 100);
-    if (val.valid) {
-      discountPaise = val.discountPaise;
-      const totalPaise = Math.max(0, order.subtotal_paise - discountPaise);
-      await supabaseAdmin
-        .from('orders')
-        .update({
-          discount_paise: discountPaise,
-          total_paise: totalPaise,
-        })
-        .eq('id', orderId);
-      order.discount_paise = discountPaise;
-      order.total_paise = totalPaise;
-      incrementCouponUsage(couponCode);
-    }
-  }
+  // 4c. Coupon discount & usage are now applied atomically inside create_order_with_reservation (migration 009).
+  // No post-RPC coupon mutation is performed here, preventing replay double-redemption.
 
-  // 5. Generate WhatsApp Handoff details
+  // 5. Generate WhatsApp Handoff details & order-specific expiring guest action token
   const whatsappHandoff = generateWhatsAppHandoff({
     ...order,
     items: order.order_items,
   });
+  const guestActionToken = generateGuestOrderToken(order.id, order.order_number);
 
   return {
     order: {
       id: order.id,
       orderNumber: order.order_number,
       status: order.status,
+      guestActionToken,
       customerName: order.customer_name,
       customerEmail: order.customer_email || customerEmail || null,
       customerPhone: order.customer_phone,

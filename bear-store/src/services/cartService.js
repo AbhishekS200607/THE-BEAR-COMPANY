@@ -23,31 +23,42 @@ export function addItem(productOrItem, colour, size, quantity = 1) {
       quantity: productOrItem.quantity || 1,
       image: productOrItem.image || (productOrItem.images && productOrItem.images[0]) || '',
       mode: productOrItem.mode || 'bear',
+      isPreorder: Boolean(productOrItem.isPreorder || productOrItem.isComingSoon),
     });
   } else {
     // Product object + positional arguments
     const chosenSize = size || (productOrItem?.sizes && productOrItem.sizes[0]?.size) || 'M';
     const chosenColour = colour || (productOrItem?.colours && productOrItem.colours[0]?.name) || 'Standard';
 
-    // Resolve real Supabase variantId (checking variants first for exact colour+size match)
+    // Resolve real Supabase variantId (strictly matching both colour and size against variants)
     let resolvedVariantId = productOrItem?.variantId || null;
-    if (!resolvedVariantId && Array.isArray(productOrItem?.variants)) {
-      const match = productOrItem.variants.find(
-        (v) => v.size === chosenSize && (!v.colour || v.colour.toLowerCase() === chosenColour.toLowerCase())
-      );
+    const variantsList = Array.isArray(productOrItem?.variants) && productOrItem.variants.length > 0
+      ? productOrItem.variants
+      : (Array.isArray(productOrItem?.sizes) ? productOrItem.sizes : []);
+
+    if (!resolvedVariantId && variantsList.length > 0) {
+      const targetSize = String(chosenSize || '').trim().toLowerCase();
+      const targetColour = String(chosenColour || '').trim().toLowerCase();
+      const hasDistinctColours = variantsList.some((v) => v.colour || v.colour_name || v.color);
+
+      const match = variantsList.find((v) => {
+        const sizeMatch = String(v.size || '').trim().toLowerCase() === targetSize;
+        if (!sizeMatch) return false;
+        const vColour = String(v.colour || v.colour_name || v.color || '').trim().toLowerCase();
+        if (!hasDistinctColours || !vColour || targetColour === 'standard') return true;
+        return vColour === targetColour;
+      });
       if (match?.variantId) {
         resolvedVariantId = match.variantId;
       }
     }
-    if (!resolvedVariantId && Array.isArray(productOrItem?.sizes)) {
-      const match =
-        productOrItem.sizes.find((s) => s.size === chosenSize && (!s.colour || s.colour === chosenColour)) ||
-        productOrItem.sizes.find((s) => s.size === chosenSize) ||
-        productOrItem.sizes[0];
-      if (match?.variantId) {
-        resolvedVariantId = match.variantId;
-      }
-    }
+
+    const colourImage =
+      productOrItem.primaryImageByColour?.[chosenColour] ||
+      productOrItem.imagesByColour?.[chosenColour]?.[0] ||
+      (productOrItem.images && productOrItem.images[0]) ||
+      productOrItem.image ||
+      '';
 
     addToCart({
       id: productOrItem.id,
@@ -58,8 +69,9 @@ export function addItem(productOrItem, colour, size, quantity = 1) {
       colour: chosenColour,
       size: chosenSize,
       quantity: quantity || 1,
-      image: (productOrItem.images && productOrItem.images[0]) || productOrItem.image || '',
+      image: colourImage,
       mode: productOrItem.mode || 'bear',
+      isPreorder: Boolean(productOrItem.isPreorder || productOrItem.isComingSoon),
     });
   }
 }

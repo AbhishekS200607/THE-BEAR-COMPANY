@@ -33,18 +33,18 @@ export async function renderShipping(container) {
     <div style="background:#18181b;border:1px solid #27272a;padding:16px;margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">
       <div>
         <span style="color:#22d3ee;display:inline-flex;">${getIcon('shipping')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">AIR EXPRESS PRIORITY</p>
-        <p style="font-size:11px;color:#71717a;">Pan-India Priority Express Air Delivery. Complimentary ₹0 shipping.</p>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">STANDARD COURIER</p>
+        <p style="font-size:11px;color:#71717a;">Shipped via standard courier partners such as DTDC. Carrier may vary by order.</p>
       </div>
       <div>
-        <span style="color:#fbbf24;display:inline-flex;">${getIcon('clock')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">DISPATCH SLA</p>
-        <p style="font-size:11px;color:#71717a;">Bengaluru Central Fulfillment Hub dispatches within 24–48 hours of verification.</p>
+        <span style="color:#fbbf24;display:inline-flex;">${getIcon('mapPin')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">BUSINESS LOCATION</p>
+        <p style="font-size:11px;color:#71717a;">Ambalapuzha, Alappuzha, Kerala, India — 688561.</p>
       </div>
       <div>
-        <span style="color:#34d399;display:inline-flex;">${getIcon('mapPin')}</span>
-        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">PAN-INDIA SERVICEABILITY</p>
-        <p style="font-size:11px;color:#71717a;">19,000+ PIN codes covered via domestic cargo network.</p>
+        <span style="color:#34d399;display:inline-flex;">${getIcon('clock')}</span>
+        <p style="font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:#f4f4f5;margin-top:4px;">WHATSAPP-ASSISTED FLOW</p>
+        <p style="font-size:11px;color:#71717a;">Delivery availability, charges, and tracking details confirmed on WhatsApp.</p>
       </div>
     </div>
 
@@ -121,25 +121,29 @@ function openShippingModal(order, onSaved) {
     <form id="shipping-form" style="display:flex;flex-direction:column;gap:14px;">
       <div>
         <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Courier Partner</label>
-        <select id="ship-carrier" class="admin-select">
-          <option value="Express Air Cargo" ${order.carrierName?.includes('Express') ? 'selected' : ''}>Express Air Cargo</option>
-          <option value="Shiprocket" ${order.carrierName?.includes('Shiprocket') ? 'selected' : ''}>Shiprocket</option>
-          <option value="Delhivery" ${order.carrierName?.includes('Delhivery') ? 'selected' : ''}>Delhivery Surface & Air</option>
-          <option value="BlueDart Express" ${order.carrierName?.includes('BlueDart') ? 'selected' : ''}>BlueDart Express Air</option>
-          <option value="DTDC Express" ${order.carrierName?.includes('DTDC') ? 'selected' : ''}>DTDC Express Cargo</option>
-          <option value="Shadowfax" ${order.carrierName?.includes('Shadowfax') ? 'selected' : ''}>Shadowfax Express</option>
-          <option value="India Post" ${order.carrierName?.includes('Post') ? 'selected' : ''}>India Post Speed Post</option>
-        </select>
+        <input id="ship-carrier" type="text" list="ship-carrier-list" class="admin-input" placeholder="e.g. DTDC" value="${order.carrierName || 'DTDC'}" required />
+        <datalist id="ship-carrier-list">
+          <option value="DTDC"></option>
+          <option value="India Post"></option>
+          <option value="Delhivery"></option>
+          <option value="BlueDart"></option>
+          <option value="Shadowfax"></option>
+        </datalist>
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Tracking ID / AWB Number</label>
-        <input id="ship-awb" type="text" class="admin-input" placeholder="e.g. AWB-889210948" value="${order.trackingNumber || ''}" required />
+        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Consignment / Tracking Number</label>
+        <input id="ship-awb" type="text" class="admin-input" placeholder="e.g. D12345678" value="${order.trackingNumber || ''}" required />
       </div>
 
       <div>
-        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Direct Courier Tracking URL (Optional)</label>
+        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Tracking Link (Optional)</label>
         <input id="ship-url" type="url" class="admin-input" placeholder="https://..." value="${order.trackingUrl || ''}" />
+      </div>
+
+      <div>
+        <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;text-transform:uppercase;">Dispatch Date</label>
+        <input id="ship-dispatch-date" type="date" class="admin-input" value="${order.dispatchedAt ? new Date(order.dispatchedAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)}" />
       </div>
 
       <div>
@@ -166,9 +170,11 @@ function openShippingModal(order, onSaved) {
     btn.disabled = true;
     btn.textContent = 'Saving...';
 
-    const carrierName = overlay.querySelector('#ship-carrier').value;
+    const carrierName = overlay.querySelector('#ship-carrier').value.trim();
     const trackingNumber = overlay.querySelector('#ship-awb').value.trim();
     let trackingUrl = overlay.querySelector('#ship-url').value.trim() || null;
+    const dispatchDateVal = overlay.querySelector('#ship-dispatch-date')?.value;
+    const dispatchedAt = dispatchDateVal ? new Date(dispatchDateVal).toISOString() : undefined;
     const status = overlay.querySelector('#ship-status').value;
 
     try {
@@ -177,6 +183,7 @@ function openShippingModal(order, onSaved) {
         carrierName,
         trackingNumber,
         trackingUrl,
+        ...(dispatchedAt ? { dispatchedAt } : {}),
       });
 
       showToast(`Shipping details updated for ${order.orderNumber}`);

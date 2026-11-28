@@ -5,10 +5,10 @@ let intervalId = null;
 let dismissed = false;
 
 const DEFAULT_MESSAGES = [
-  '⚡ Free Pan-India Air Express Delivery (₹0 Delivery Charge)',
-  '🏷️ Use Code BEAR10 for 10% Off At Checkout',
-  '🔄 7-Day Doorstep Size Swaps & Instant Exchanges',
-  '💬 Order & Track Direct via WhatsApp: +91 96052 10198',
+  'Standard Courier Shipping (DTDC & Partners) — Confirmed on WhatsApp',
+  'Use Code BEAR10 for 10% Off At Checkout',
+  '7-Day Doorstep Size Swaps & Instant Exchanges',
+  'Order & Track Direct via WhatsApp: +91 96052 10198',
 ];
 
 let activeMessages = [...DEFAULT_MESSAGES];

@@ -76,7 +76,30 @@ export async function getProducts({ mode, category, search, limit = 50 }) {
     throw new Error(`Failed to fetch products: ${error.message}`);
   }
 
-  const result = (data || []).map(formatProductResponse);
+  // Fetch genuine published review aggregates per product
+  const reviewStats = new Map();
+  const productIds = (data || []).map((p) => p.id);
+  if (productIds.length > 0) {
+    const { data: revRows } = await supabaseAdmin
+      .from('reviews')
+      .select('product_id, rating')
+      .in('product_id', productIds)
+      .eq('is_published', true);
+    for (const r of revRows || []) {
+      const cur = reviewStats.get(r.product_id) || { sum: 0, count: 0 };
+      cur.sum += Number(r.rating || 0);
+      cur.count += 1;
+      reviewStats.set(r.product_id, cur);
+    }
+  }
+
+  const result = (data || []).map((p) => {
+    const stat = reviewStats.get(p.id);
+    const formatted = formatProductResponse(p);
+    formatted.reviewCount = stat ? stat.count : 0;
+    formatted.rating = stat && stat.count > 0 ? Number((stat.sum / stat.count).toFixed(1)) : null;
+    return formatted;
+  });
   catalogCache.set(cacheKey, { data: result, timestamp: Date.now() });
   return result;
 }
@@ -146,7 +169,19 @@ export async function getProductBySlug(slugOrId) {
     throw err;
   }
 
+  const { data: revRows } = await supabaseAdmin
+    .from('reviews')
+    .select('rating')
+    .eq('product_id', data.id)
+    .eq('is_published', true);
+  const count = (revRows || []).length;
+  const avg = count > 0
+    ? Number(((revRows || []).reduce((s, r) => s + Number(r.rating || 0), 0) / count).toFixed(1))
+    : null;
+
   const result = formatProductResponse(data);
+  result.reviewCount = count;
+  result.rating = avg;
   catalogCache.set(cacheKey, { data: result, timestamp: Date.now() });
   return result;
 }
@@ -169,6 +204,31 @@ function formatProductResponse(p) {
     }
   });
 
+  const coloursList = Array.from(colourMap.values());
+
+  // Map images to specific colours using [ColourName] / (ColourName) tag in alt_text
+  const imagesByColour = {};
+  const primaryImageByColour = {};
+  const sortedImageRows = (p.product_images || [])
+    .slice()
+    .sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || a.display_order - b.display_order);
+
+  for (const c of coloursList) {
+    const cLower = c.name.toLowerCase();
+    const matched = sortedImageRows.filter((row) => {
+      const alt = String(row.alt_text || '').toLowerCase();
+      if (!alt) return false;
+      const bracketMatch = alt.match(/^\[([^\]]+)\]/);
+      if (bracketMatch) {
+        return bracketMatch[1].trim().toLowerCase() === cLower;
+      }
+      return alt.includes(`(${cLower})`) || alt.includes(`[${cLower}]`);
+    });
+    const urls = matched.length > 0 ? matched.map((r) => r.image_url) : images;
+    imagesByColour[c.name] = urls;
+    primaryImageByColour[c.name] = urls[0] || images[0] || '';
+  }
+
   // Extract all variants with stock status
   const variants = (p.product_variants || []).map((v) => {
     const inv = v.inventory && v.inventory[0] ? v.inventory[0] : v.inventory;
@@ -181,6 +241,8 @@ function formatProductResponse(p) {
       available: availableUnreserved > 0,
     };
   });
+
+  const isComingSoon = variants.length > 0 && variants.every((v) => !v.available);
 
   // Deduplicate sizes — one entry per unique size (S, M, L, XL, XXL) in canonical order
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
@@ -233,7 +295,10 @@ function formatProductResponse(p) {
     createdAt: p.created_at,
     created_at: p.created_at,
     images,
-    colours: Array.from(colourMap.values()),
+    imagesByColour,
+    primaryImageByColour,
+    isComingSoon,
+    colours: coloursList,
     sizes,
     variants,
   };

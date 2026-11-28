@@ -1,5 +1,4 @@
-import { getProductBySlug } from '../services/productService.js';
-import { products } from '../data/products.js';
+import { getProductBySlug, getAllActiveProducts } from '../services/productService.js';
 import { addItem } from '../services/cartService.js';
 import { isInWishlist, toggleWishlist } from '../state/store.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
@@ -11,6 +10,7 @@ import { openSizeRecommender } from '../components/sizeRecommender.js';
 import { openRestockModal } from '../components/restockNotifyModal.js';
 import { skeletonProduct } from '../utils/skeletons.js';
 import { flyToCart } from '../utils/animations.js';
+import { getSizedImageUrl, buildResponsiveImageAttrs } from '../utils/imageUrl.js';
 import {
   fetchProductReviews,
   postProductReview,
@@ -69,25 +69,55 @@ export async function render(container, slug) {
     });
   }
 
-  let selectedColour = product.colours[0]?.name || 'Standard';
-  let selectedSize = product.sizes.find((s) => s.available)?.size || 'M';
+  // Read initial colour from URL query (?colour=...) if present
+  const hashQuery = (window.location.hash || '').split('?')[1] || '';
+  const initialColourParam = new URLSearchParams(hashQuery).get('colour');
+  const matchedInitialColour = initialColourParam
+    ? (product.colours || []).find((c) => c.name.toLowerCase() === initialColourParam.toLowerCase())?.name
+    : null;
+
+  let selectedColour = matchedInitialColour || product.colours[0]?.name || 'Standard';
+  let selectedSize = product.sizes.find((s) => s.available)?.size || product.sizes[0]?.size || 'M';
   let quantity = 1;
   let activeImageIndex = 0;
-  const productImages = product.images && product.images.length > 0 ? product.images : [
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuC0A_M4HqJNIIAusW1iTMaL94tnVHUlB2_7uyMjBw5mHw6BLBMJonDYlpbl1ks7zxdtF5jLW3oxBMrz9ZUSoacdbiSztre6lZoDTkvo9Apt6qGtxTxL2PLQibuZAUxKdZJVQD8YhaWaEAhApqCJQHkOjxDW8K-juFBWPSJxhzNXraK5jbwy0Vfos7iF5tBILTs-ByqMTeXYzQYYE66yCKJF6mcKz8kT6DF0rxTO3w'
-  ];
 
-  // Authentic product reviews and calculated metrics from server (bounded preview to 3 reviews)
-  const { reviews: fetchedReviews, metrics: fetchedMetrics } = await fetchProductReviews(product.id, { limit: 3, sort: 'newest' });
-  let reviews = fetchedReviews.slice(0, 3);
-  let metrics = fetchedMetrics;
+  const isComingSoon = Boolean(
+    product.isComingSoon ||
+      (Array.isArray(product.variants) && product.variants.length > 0 && product.variants.every((v) => !v.available))
+  );
+
+  function getImagesForColour(colourName) {
+    const byColour = product.imagesByColour?.[colourName];
+    if (Array.isArray(byColour) && byColour.length > 0) return byColour;
+    if (product.images && product.images.length > 0) return product.images;
+    return [
+      'https://lh3.googleusercontent.com/aida-public/AB6AXuC0A_M4HqJNIIAusW1iTMaL94tnVHUlB2_7uyMjBw5mHw6BLBMJonDYlpbl1ks7zxdtF5jLW3oxBMrz9ZUSoacdbiSztre6lZoDTkvo9Apt6qGtxTxL2PLQibuZAUxKdZJVQD8YhaWaEAhApqCJQHkOjxDW8K-juFBWPSJxhzNXraK5jbwy0Vfos7iF5tBILTs-ByqMTeXYzQYYE66yCKJF6mcKz8kT6DF0rxTO3w',
+    ];
+  }
+
+  let productImages = getImagesForColour(selectedColour);
+
+  // Initialize default review state so primary product & photo render immediately without waiting for reviews
+  let reviews = [];
+  let metrics = {
+    averageRating: Number(product.reviewCount || 0) > 0 && product.rating ? product.rating : '0.0',
+    totalCount: Number(product.reviewCount || 0),
+    fitSentiment: Number(product.reviewCount || 0) > 0 ? 'True to Size' : 'No reviews yet',
+    breakdown: [
+      { stars: 5, pct: 0 },
+      { stars: 4, pct: 0 },
+      { stars: 3, pct: 0 },
+      { stars: 2, pct: 0 },
+      { stars: 1, pct: 0 },
+    ],
+  };
 
   const hasRealId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(product.id);
 
   function renderReviewCardHTML(r) {
     const mine = isMyReview(r.id);
     const dateStr = r.date || (r.created_at || r.createdAt ? new Date(r.created_at || r.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recently');
-    const isVer = r.isVerified !== undefined ? r.isVerified : (r.verified !== undefined ? r.verified : true);
+    const isVer = r.isVerified === true || r.verified === true;
     return `
       <div class="review-card-item p-5 rounded-xl border ${mine ? 'border-zinc-900 bg-zinc-50/70 shadow-xs' : 'border-zinc-200 bg-white shadow-2xs'} flex flex-col justify-between transition-all" id="review-card-${r.id}" data-id="${r.id}">
         <div>
@@ -105,7 +135,7 @@ export async function render(container, slug) {
         </div>
         <div>
           <div class="flex items-center justify-between pt-2 border-t border-zinc-100 text-[11px] text-zinc-500">
-            <span class="font-bold text-zinc-900 rev-card-author">${r.author || 'Anonymous'} ${isVer ? '<span class="text-emerald-700 ml-1">✓ Verified Athlete</span>' : ''}</span>
+            <span class="font-bold text-zinc-900 rev-card-author">${r.author || 'Anonymous'} ${isVer ? '<span class="text-emerald-700 ml-1">✓ Verified Buyer</span>' : ''}</span>
             <span class="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-medium rev-card-fit">${r.fit || 'True to Size'}</span>
           </div>
           ${mine ? `
@@ -145,33 +175,57 @@ export async function render(container, slug) {
           <div class="order-2 md:order-1 flex md:flex-col gap-space-sm overflow-x-auto md:overflow-y-auto no-scrollbar shrink-0 md:w-24" id="thumb-strip">
             ${productImages
               .map(
-                (img, idx) => `
+                (img, idx) => {
+                  const thumbSrc = getSizedImageUrl(img, 180) || img;
+                  return `
                 <button class="thumb-btn relative rounded-xl overflow-hidden p-0.5 ${
                   idx === 0 ? 'ring-2 ring-black' : 'opacity-70 hover:opacity-100'
                 } transition-all duration-200 aspect-[4/5] w-20 md:w-full group cursor-pointer bg-zinc-100 border border-zinc-200" data-index="${idx}" type="button" aria-label="View image ${idx + 1}">
-                  <img src="${img}" alt="${product.name} thumb ${idx + 1}" class="w-full h-full object-cover rounded-lg" />
+                  <img src="${thumbSrc}" alt="${product.name} thumb ${idx + 1}" width="160" height="200" class="w-full h-full object-cover rounded-lg" loading="lazy" decoding="async" onerror="if(this.src!=='${img}'){this.src='${img}';}" />
                 </button>
-              `
+              `;
+                }
               )
               .join('')}
           </div>
 
           <!-- Focal High-Resolution Image Frame with Hover Zoom & Fullscreen Trigger -->
           <div class="order-1 md:order-2 flex-1 relative rounded-2xl overflow-hidden bg-zinc-100 aspect-[3/4] shadow-xs border border-zinc-200 pdp-zoom-container" id="pdp-main-image-wrap">
+            ${(() => {
+              const mainAttrs = buildResponsiveImageAttrs(productImages[0], {
+                widths: [480, 760, 1080],
+                sizes: '(max-width: 1024px) 94vw, 55vw',
+                defaultWidth: 760,
+              });
+              return `
             <img 
               id="main-product-image" 
-              src="${productImages[0]}" 
+              src="${mainAttrs.src}" 
+              ${mainAttrs.srcset ? `srcset="${mainAttrs.srcset}" sizes="${mainAttrs.sizes}"` : ''}
               alt="${product.name}" 
+              width="760"
+              height="1013"
+              fetchpriority="high"
+              loading="eager"
+              decoding="async"
+              onerror="if(this.src!=='${mainAttrs.fallbackSrc}'){this.removeAttribute('srcset');this.src='${mainAttrs.fallbackSrc}';}"
               class="w-full h-full object-cover pdp-zoom-image select-none transition-transform duration-200" 
-            />
+            />`;
+            })()}
 
             <div class="absolute top-4 left-4 flex flex-col gap-1.5 pointer-events-none">
-              <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[10px] font-bold font-headline text-zinc-950 uppercase tracking-wider shadow-xs">
-                ${product.mode === 'sow' ? 'SculptSpun Compressive' : '260 GSM Heavyweight'}
-              </span>
-              <span class="px-3 py-1 rounded-full bg-black text-white text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
-                Pre-Shrunk
-              </span>
+              ${isComingSoon ? `
+                <span class="px-3 py-1 rounded-full bg-zinc-950 text-white text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
+                  Preorder
+                </span>
+                <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold font-headline uppercase tracking-wider shadow-xs">
+                  Design mockup shown
+                </span>
+              ` : `
+                <span class="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[10px] font-bold font-headline text-zinc-950 uppercase tracking-wider shadow-xs">
+                  ${product.mode === 'sow' ? 'SOW.' : 'BEAR.'}
+                </span>
+              `}
             </div>
 
             <!-- Wishlist & Lightbox Fullscreen Buttons -->
@@ -224,18 +278,7 @@ export async function render(container, slug) {
               <a href="#customer-reviews-section" id="pdp-header-reviews-link" class="text-zinc-500 hover:text-black underline ml-1 cursor-pointer">(${metrics.totalCount > 0 ? `${metrics.totalCount} reviews` : 'Write a Review'})</a>
             </div>
             <span class="text-zinc-300">•</span>
-            <span class="text-emerald-700 font-bold uppercase text-[11px] font-headline">Free Pan-India Air Express</span>
-          </div>
-
-          <!-- Live Scarcity Radar Pulse (FOMO / Social Proof) -->
-          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50/90 border border-amber-200 text-amber-900 text-xs mb-4 shadow-2xs self-start">
-            <span class="relative flex h-2 w-2">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-            </span>
-            <span class="font-headline tracking-wide uppercase text-[10px] font-bold">
-              High Demand: 7 athletes viewing now · Only 2 left in Size <strong id="radar-size-indicator">${selectedSize}</strong>
-            </span>
+            <span class="text-zinc-600 font-bold uppercase text-[11px] font-headline">Standard Courier · WhatsApp Confirmed</span>
           </div>
 
           <!-- Price Display -->
@@ -286,24 +329,32 @@ export async function render(container, slug) {
             <div class="grid grid-cols-5 gap-2 pt-1" id="pdp-sizes-grid">
               ${product.sizes
                 .map(
-                  (s) => `
+                  (s) => {
+                  const isEffAvail = isComingSoon || s.available;
+                  return `
                   <button class="pdp-size-btn h-12 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center border font-headline ${
-                    !s.available
+                    !isEffAvail
                       ? 'opacity-40 line-through bg-zinc-100 text-zinc-400 border-zinc-200 cursor-pointer'
                       : s.size === selectedSize
                       ? 'bg-black text-white border-black shadow-sm'
                       : 'bg-white hover:border-zinc-400 text-zinc-900 border-zinc-200'
-                  }" data-size="${s.size}" data-available="${s.available ? 'true' : 'false'}" type="button" title="${!s.available ? 'Sold out - Click to get notified' : ''}">
+                  }" data-size="${s.size}" data-available="${isEffAvail ? 'true' : 'false'}" type="button" title="${!isEffAvail ? 'Sold out - Click to get notified' : ''}">
                     <span>${s.size}</span>
-                    ${!s.available ? '<span class="text-[8px] no-underline">Notify</span>' : ''}
+                    ${!isEffAvail ? '<span class="text-[8px] no-underline">Notify</span>' : ''}
                   </button>
-                `
+                `;
+                }
                 )
                 .join('')}
             </div>
           </div>
 
-          <!-- Quantity & Add to Bag -->
+          <!-- Quantity & Add to Bag / Preorder -->
+          ${isComingSoon ? `
+            <div class="mb-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
+              <strong class="text-zinc-950 uppercase font-headline">Preorder</strong> — Design mockup shown. Select your size and place your preorder now.
+            </div>
+          ` : ''}
           <div class="flex items-center gap-3 mb-8" id="pdp-cta-block">
             <div class="flex items-center border border-zinc-200 rounded-full bg-zinc-50 px-2 py-1">
               <button id="qty-minus-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer" type="button" aria-label="Decrease quantity">
@@ -315,9 +366,9 @@ export async function render(container, slug) {
               </button>
             </div>
 
-            <button id="pdp-add-to-bag-btn" class="flex-1 py-4 px-6 rounded-full bg-black text-white text-xs font-bold uppercase tracking-wider shadow-lg hover:bg-zinc-800 active:scale-[0.99] transition-all flex items-center justify-center gap-2 font-headline cursor-pointer" type="button">
+            <button id="pdp-add-to-bag-btn" class="flex-1 py-4 px-6 rounded-full bg-black text-white hover:bg-zinc-800 active:scale-[0.99] cursor-pointer shadow-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 font-headline" type="button">
               <span class="material-symbols-outlined text-[18px]">shopping_bag</span>
-              <span>ADD TO BAG</span>
+              <span>${isComingSoon ? 'PREORDER' : 'ADD TO BAG'}</span>
             </button>
           </div>
 
@@ -329,7 +380,7 @@ export async function render(container, slug) {
                 <span class="material-symbols-outlined text-[20px] text-zinc-400 transition-transform duration-200 group-open:rotate-180">expand_more</span>
               </summary>
               <div class="pt-2 text-xs text-zinc-600 leading-relaxed">
-                ${product.fit || product.fit_details || product.fitDetails || 'Boxy drop-shoulder oversized fit engineered for discipline and unrestricted range of motion.'}
+                ${product.fit || product.fit_details || product.fitDetails || 'Fit & measurements to be confirmed.'}
               </div>
             </details>
 
@@ -339,18 +390,18 @@ export async function render(container, slug) {
                 <span class="material-symbols-outlined text-[20px] text-zinc-400 transition-transform duration-200 group-open:rotate-180">expand_more</span>
               </summary>
               <div class="pt-2 text-xs text-zinc-600 leading-relaxed space-y-1">
-                <p><strong>Fabric:</strong> ${product.fabric || product.fabric_details || product.fabricDetails || '100% Combed Compact Cotton, 260 GSM Heavyweight Interlock Knit.'}</p>
-                <p><strong>Care:</strong> ${product.care || product.care_instructions || product.careInstructions || 'Machine wash cold inside out with like colours. Hang dry in shade or tumble dry low.'}</p>
+                <p><strong>Fabric:</strong> ${product.fabric || product.fabric_details || product.fabricDetails || 'To be confirmed.'}</p>
+                <p><strong>Care:</strong> ${product.care || product.care_instructions || product.careInstructions || 'To be confirmed.'}</p>
               </div>
             </details>
 
             <details class="py-4 group cursor-pointer">
               <summary class="flex items-center justify-between list-none text-xs uppercase text-zinc-950 font-bold font-headline" aria-expanded="false">
-                <span>Domestic Delivery & 7-Day Doorstep Swaps</span>
+                <span>Shipping &amp; Delivery</span>
                 <span class="material-symbols-outlined text-[20px] text-zinc-400 transition-transform duration-200 group-open:rotate-180">expand_more</span>
               </summary>
               <div class="pt-2 text-xs text-zinc-600 leading-relaxed">
-                ${product.delivery || product.delivery_info || product.deliveryInfo || 'Dispatched within 24–48 business hours with door-to-door tracking. Complimentary 7-day doorstep size exchange.'}
+                ${product.delivery || product.delivery_info || product.deliveryInfo || 'We ship through standard courier partners such as DTDC. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp. Tracking details are shared after dispatch.'}
               </div>
             </details>
           </div>
@@ -470,7 +521,7 @@ export async function render(container, slug) {
         </div>
       </div>
       <button id="sticky-add-btn" class="py-2.5 px-6 rounded-full bg-black text-white text-xs font-bold uppercase tracking-wider shadow-md hover:bg-zinc-800 active:scale-95 transition-all shrink-0 font-headline cursor-pointer">
-        Add to Bag
+        ${isComingSoon ? 'Preorder' : 'Add to Bag'}
       </button>
     </div>
   `;
@@ -479,10 +530,40 @@ export async function render(container, slug) {
   const mainImg = page.querySelector('#main-product-image');
   const thumbBtns = page.querySelectorAll('.thumb-btn');
 
+  const thumbStrip = page.querySelector('#thumb-strip');
+
+  function bindThumbClicks() {
+    page.querySelectorAll('.thumb-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setActiveThumb(Number(btn.dataset.index));
+      });
+    });
+  }
+
   function setActiveThumb(idx) {
     activeImageIndex = idx;
-    if (mainImg) mainImg.src = productImages[idx];
-    thumbBtns.forEach((btn, i) => {
+    if (mainImg && productImages[idx]) {
+      const nextAttrs = buildResponsiveImageAttrs(productImages[idx], {
+        widths: [480, 760, 1080],
+        sizes: '(max-width: 1024px) 94vw, 55vw',
+        defaultWidth: 760,
+      });
+      if (nextAttrs.srcset) {
+        mainImg.setAttribute('srcset', nextAttrs.srcset);
+        mainImg.setAttribute('sizes', nextAttrs.sizes);
+      } else {
+        mainImg.removeAttribute('srcset');
+        mainImg.removeAttribute('sizes');
+      }
+      mainImg.src = nextAttrs.src;
+      mainImg.onerror = () => {
+        if (mainImg.src !== nextAttrs.fallbackSrc) {
+          mainImg.removeAttribute('srcset');
+          mainImg.src = nextAttrs.fallbackSrc;
+        }
+      };
+    }
+    page.querySelectorAll('.thumb-btn').forEach((btn, i) => {
       if (i === idx) {
         btn.classList.add('ring-2', 'ring-black');
         btn.classList.remove('opacity-70');
@@ -493,11 +574,27 @@ export async function render(container, slug) {
     });
   }
 
-  thumbBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setActiveThumb(Number(btn.dataset.index));
-    });
-  });
+  function updateGalleryForColour(colourName) {
+    productImages = getImagesForColour(colourName);
+    if (thumbStrip) {
+      thumbStrip.innerHTML = productImages
+        .map((img, idx) => {
+          const thumbSrc = getSizedImageUrl(img, 180) || img;
+          return `
+            <button class="thumb-btn relative rounded-xl overflow-hidden p-0.5 ${
+              idx === 0 ? 'ring-2 ring-black' : 'opacity-70 hover:opacity-100'
+            } transition-all duration-200 aspect-[4/5] w-20 md:w-full group cursor-pointer bg-zinc-100 border border-zinc-200" data-index="${idx}" type="button" aria-label="View image ${idx + 1}">
+              <img src="${thumbSrc}" alt="${product.name} (${colourName}) thumb ${idx + 1}" width="160" height="200" class="w-full h-full object-cover rounded-lg" loading="lazy" decoding="async" onerror="if(this.src!=='${img}'){this.src='${img}';}" />
+            </button>
+          `;
+        })
+        .join('');
+      bindThumbClicks();
+    }
+    setActiveThumb(0);
+  }
+
+  bindThumbClicks();
 
   page.querySelector('#prev-img-btn')?.addEventListener('click', () => {
     const nextIdx = (activeImageIndex - 1 + productImages.length) % productImages.length;
@@ -547,7 +644,7 @@ export async function render(container, slug) {
     page.querySelectorAll('.pdp-size-btn').forEach((btn) => {
       const sizeVal = btn.dataset.size;
       const match = colourVariants.find((v) => v.size === sizeVal);
-      const isAvail = match ? match.available : true;
+      const isAvail = isComingSoon ? true : (match ? match.available : true);
       btn.dataset.available = isAvail ? 'true' : 'false';
       if (!isAvail) {
         btn.className = 'pdp-size-btn h-12 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center border font-headline opacity-40 line-through bg-zinc-100 text-zinc-400 border-zinc-200 cursor-pointer';
@@ -555,7 +652,7 @@ export async function render(container, slug) {
         if (!btn.querySelector('.notify-badge')) {
           const badge = document.createElement('span');
           badge.className = 'text-[8px] no-underline notify-badge';
-          badge.textContent = 'Notify';
+          badge.textContent = isComingSoon ? 'Preorder' : 'Sold Out';
           btn.appendChild(badge);
         }
       } else {
@@ -571,11 +668,17 @@ export async function render(container, slug) {
   }
 
   page.querySelectorAll('#pdp-colors-row button').forEach((btn) => {
+    if (btn.dataset.color === selectedColour) {
+      btn.classList.add('ring-2', 'ring-black', 'ring-offset-2');
+    } else {
+      btn.classList.remove('ring-2', 'ring-black', 'ring-offset-2');
+    }
     btn.addEventListener('click', () => {
       page.querySelectorAll('#pdp-colors-row button').forEach((b) => b.classList.remove('ring-2', 'ring-black', 'ring-offset-2'));
       btn.classList.add('ring-2', 'ring-black', 'ring-offset-2');
       selectedColour = btn.dataset.color;
       page.querySelector('#color-name-display').textContent = selectedColour;
+      updateGalleryForColour(selectedColour);
       updateSizesForColour(selectedColour);
     });
   });
@@ -647,7 +750,7 @@ export async function render(container, slug) {
     }
   });
 
-  // Add to Bag CTA with Parabolic Fly-to-Cart
+  // Add to Bag / Preorder CTA with Parabolic Fly-to-Cart
   const handleAdd = (e) => {
     const triggerEl = e?.currentTarget;
     const rect = triggerEl?.getBoundingClientRect();
@@ -659,7 +762,7 @@ export async function render(container, slug) {
     // Launch fly-to-cart particle
     flyToCart(effectiveTrigger, productImages[0]);
     addItem(product, selectedColour, selectedSize, quantity);
-    showToast(`Added ${quantity}× ${product.name} (${selectedSize}) to bag`, 'success');
+    showToast(`Added ${isComingSoon ? 'preorder ' : ''}${quantity}× ${product.name} (${selectedColour} / ${selectedSize}) to bag`, 'success');
   };
 
   page.querySelector('#pdp-add-to-bag-btn')?.addEventListener('click', handleAdd);
@@ -1035,35 +1138,121 @@ export async function render(container, slug) {
     if (revObj) bindReviewCardEvents(card, revObj);
   });
 
-  // Render Related Products (Item 9)
+  // Render Related Products & Recently Viewed Products from active live catalogue (no static demo cards)
   const relatedGrid = page.querySelector('#related-products-grid');
-  if (relatedGrid) {
-    const related = products
-      .filter((p) => p.id !== product.id && p.mode === product.mode)
-      .slice(0, 4);
-
-    related.forEach((rel) => {
-      relatedGrid.appendChild(createProductCard(rel));
-    });
-  }
-
-  // Render Recently Viewed Products (Item 4)
   const recentSection = page.querySelector('#recently-viewed-section');
   const recentGrid = page.querySelector('#recently-viewed-grid');
   const recentIds = getRecentlyViewedIds().filter((id) => id !== product.id);
 
-  if (recentSection && recentGrid && recentIds.length > 0) {
-    const recentProducts = products.filter((p) => recentIds.includes(p.id)).slice(0, 4);
-    if (recentProducts.length > 0) {
-      recentSection.classList.remove('hidden');
-      recentProducts.forEach((p) => {
-        recentGrid.appendChild(createProductCard(p));
-      });
-    }
+  if (relatedGrid || (recentSection && recentGrid && recentIds.length > 0)) {
+    getAllActiveProducts()
+      .then((allActive) => {
+        if (relatedGrid) {
+          const related = allActive
+            .filter((p) => p.id !== product.id && p.mode === product.mode)
+            .slice(0, 4);
+          related.forEach((rel) => {
+            relatedGrid.appendChild(createProductCard(rel));
+          });
+        }
+        if (recentSection && recentGrid && recentIds.length > 0) {
+          const recentProducts = allActive.filter((p) => recentIds.includes(p.id)).slice(0, 4);
+          if (recentProducts.length > 0) {
+            recentSection.classList.remove('hidden');
+            recentProducts.forEach((p) => {
+              recentGrid.appendChild(createProductCard(p));
+            });
+          }
+        }
+      })
+      .catch(() => {});
   }
 
   container.innerHTML = '';
   container.appendChild(page);
+
+  // Load reviews asynchronously so primary photo and product details render immediately
+  async function loadAndHydrateReviews() {
+    const reviewsList = page.querySelector('#reviews-list-container');
+    if (reviewsList) {
+      reviewsList.innerHTML = `
+        <div class="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="animate-pulse p-5 rounded-xl border border-zinc-200 bg-white h-32"></div>
+          <div class="animate-pulse p-5 rounded-xl border border-zinc-200 bg-white h-32"></div>
+        </div>
+      `;
+    }
+    try {
+      const { reviews: fetchedReviews, metrics: fetchedMetrics } = await fetchProductReviews(product.id, { limit: 3, sort: 'newest' });
+      reviews = fetchedReviews.slice(0, 3);
+      metrics = fetchedMetrics;
+
+      const avgEl = page.querySelector('#pdp-avg-rating');
+      const countEl = page.querySelector('#pdp-reviews-count');
+      const sentimentEl = page.querySelector('#pdp-fit-sentiment');
+      const breakdownEl = page.querySelector('#pdp-star-breakdown');
+
+      if (avgEl) avgEl.textContent = metrics.averageRating;
+      if (countEl) {
+        countEl.textContent = metrics.totalCount > 0 ? `Based on ${metrics.totalCount} verified athlete purchases` : 'No reviews submitted yet';
+      }
+      if (sentimentEl) sentimentEl.textContent = metrics.fitSentiment;
+      if (breakdownEl && Array.isArray(metrics.breakdown)) {
+        breakdownEl.innerHTML = metrics.breakdown
+          .map(
+            (r) => `
+              <div class="flex items-center gap-3 text-xs">
+                <span class="w-12 text-zinc-600 font-mono font-bold">${r.stars} Stars</span>
+                <div class="flex-1 h-2 rounded-full bg-zinc-200 overflow-hidden">
+                  <div class="h-full bg-black rounded-full transition-all duration-500" style="width: ${r.pct}%"></div>
+                </div>
+                <span class="w-8 text-right text-zinc-400 font-mono text-[11px]">${r.pct}%</span>
+              </div>
+            `
+          )
+          .join('');
+      }
+
+      if (reviewsList) {
+        if (reviews.length > 0) {
+          reviewsList.innerHTML =
+            reviews.map(renderReviewCardHTML).join('') +
+            ((metrics.totalCount || reviews.length) > 3
+              ? `
+                <div class="col-span-1 md:col-span-2 text-center pt-4">
+                  <a href="#product-reviews?productId=${encodeURIComponent(product.id)}" class="inline-flex items-center gap-2 px-8 py-3.5 rounded-full border border-black bg-black text-white hover:bg-zinc-800 text-xs font-bold uppercase tracking-wider font-headline transition-all shadow-xs">
+                    View all ${metrics.totalCount || reviews.length} reviews
+                    <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </a>
+                </div>
+              `
+              : '');
+        } else {
+          reviewsList.innerHTML = `
+            <div id="no-reviews-placeholder" class="col-span-1 md:col-span-2 py-10 px-6 rounded-2xl border border-dashed border-zinc-200 text-center bg-zinc-50/50">
+              <span class="material-symbols-outlined text-[32px] text-zinc-400 mb-2">rate_review</span>
+              <p class="font-headline text-sm font-bold uppercase text-zinc-900">No athlete reviews yet</p>
+              <p class="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">Be the first athlete to test and review this garment in training.</p>
+            </div>
+          `;
+        }
+      }
+    } catch {
+      if (reviewsList) {
+        reviewsList.innerHTML = `
+          <div class="col-span-1 md:col-span-2 py-8 px-6 rounded-2xl border border-zinc-200 text-center bg-zinc-50">
+            <p class="font-headline text-xs font-bold uppercase text-zinc-800 mb-2">Could not load athlete reviews</p>
+            <button type="button" id="retry-reviews-btn" class="px-5 py-2 rounded-full bg-black text-white text-xs font-bold uppercase font-headline cursor-pointer">
+              Retry Reviews
+            </button>
+          </div>
+        `;
+        reviewsList.querySelector('#retry-reviews-btn')?.addEventListener('click', loadAndHydrateReviews);
+      }
+    }
+  }
+
+  loadAndHydrateReviews();
 }
 
 export default { render };

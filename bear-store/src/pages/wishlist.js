@@ -1,20 +1,27 @@
 import { getWishlist, isInWishlist, toggleWishlist, subscribe } from '../state/store.js';
-import { products } from '../data/products.js';
+import { getAllActiveProducts } from '../services/productService.js';
 import { createProductCard } from '../components/productCard.js';
 import { addItem } from '../services/cartService.js';
 import { showToast } from '../components/toast.js';
 import { renderEmptyIllustration } from '../components/emptyState.js';
 import { skeletonWishlist } from '../utils/skeletons.js';
 
-export function render(container) {
+export async function render(container) {
   container.innerHTML = skeletonWishlist();
+
+  let activeProducts = [];
+  try {
+    activeProducts = await getAllActiveProducts();
+  } catch {
+    activeProducts = [];
+  }
 
   const page = document.createElement('div');
   page.className = 'w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-gutter-desktop pt-20 md:pt-24 pb-32';
 
   function buildPage() {
     const wishlistIds = getWishlist();
-    const wishlisted = products.filter((p) => wishlistIds.includes(p.id));
+    const wishlisted = activeProducts.filter((p) => wishlistIds.includes(p.id));
 
     page.innerHTML = `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">

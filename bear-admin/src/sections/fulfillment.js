@@ -605,10 +605,10 @@ export async function renderFulfillment(container) {
     drawerContent.querySelector('#fc-drawer-ship-btn').addEventListener('click', async () => {
       const awb = prompt('Enter Courier AWB / Tracking Reference Number:', order.trackingNumber || '');
       if (awb === null) return;
-      const carrier = prompt('Enter Logistics Carrier Name:', order.carrierName || 'Pan-India Express Air');
+      const carrier = prompt('Enter Courier Partner Name (e.g. DTDC):', order.carrierName || 'DTDC');
       try {
         await bulkUpdateFulfillmentStatus([order.id], 'shipped', {
-          carrierName: carrier || 'Pan-India Express Air',
+          carrierName: (carrier || '').trim() || 'DTDC',
           trackingNumber: awb.trim() || undefined,
         });
         closeDrawer();

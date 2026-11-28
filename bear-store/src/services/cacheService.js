@@ -9,6 +9,8 @@ const DEFAULT_TTL = 5 * 60 * 1000; // 5 min
 
 // L1 — in-memory (fastest, cleared on page unload)
 const memStore = new Map();
+// In-flight promise deduplication by cache key
+const inFlight = new Map();
 
 function readSession(key) {
   try {
@@ -78,9 +80,23 @@ export function invalidateAll() {
 export async function remember(key, fn, ttl = DEFAULT_TTL) {
   const cached = get(key);
   if (cached !== null) return cached;
-  const value = await fn();
-  set(key, value, ttl);
-  return value;
+
+  if (inFlight.has(key)) {
+    return inFlight.get(key);
+  }
+
+  const promise = (async () => {
+    try {
+      const value = await fn();
+      set(key, value, ttl);
+      return value;
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+
+  inFlight.set(key, promise);
+  return promise;
 }
 
 // Named cache keys — use these everywhere instead of raw strings

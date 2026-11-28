@@ -45,9 +45,9 @@ export async function renderPromotions(container) {
         <div style="display:flex;flex-direction:column;gap:10px;">
           <label style="font-size:11px;color:#71717a;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">Announcement Messages (One per line)</label>
           <textarea id="announcement-text" class="admin-input" rows="3" placeholder="Enter rotating announcement lines...">${(promotions.announcement_bar?.messages || [
-            'COMPLIMENTARY EXPRESS AIR SHIPPING ACROSS INDIA (₹0)',
+            'STANDARD COURIER SHIPPING (DTDC & PARTNERS) — CONFIRMED ON WHATSAPP',
             'USE CODE BEAR10 FOR 10% OFF YOUR FIRST DROP',
-            'SOW WOMEN’S SCULPT COLLECTION NOW LIVE'
+            'ORDER & TRACK VIA WHATSAPP: +91 96052 10198'
           ]).join('\n')}</textarea>
         </div>
       </div>
@@ -62,11 +62,11 @@ export async function renderPromotions(container) {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
             <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">BEAR Hero Tagline</label>
-            <input id="hero-bear-title" type="text" class="admin-input" value="${promotions.hero_banner?.bear_title || 'BUILT FOR DISCIPLINE. 480 GSM HEAVYWEIGHT.'}" />
+            <input id="hero-bear-title" type="text" class="admin-input" value="${promotions.hero_banner?.bear_title || 'BUILT FOR MORE.'}" />
           </div>
           <div>
             <label style="display:block;font-size:11px;color:#71717a;margin-bottom:4px;font-family:'Space Grotesk',sans-serif;text-transform:uppercase;">SOW Hero Tagline</label>
-            <input id="hero-sow-title" type="text" class="admin-input" value="${promotions.hero_banner?.sow_title || 'SCULPTED FOR MOVEMENT. BUTTER-SOFT LUXURY.'}" />
+            <input id="hero-sow-title" type="text" class="admin-input" value="${promotions.hero_banner?.sow_title || 'GOOD THINGS TAKE REPS.'}" />
           </div>
         </div>
       </div>

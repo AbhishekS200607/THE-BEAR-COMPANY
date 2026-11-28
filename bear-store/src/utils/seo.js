@@ -9,7 +9,7 @@ export function setPageMeta({ title, description, image, url } = {}) {
     document.title = title;
   }
 
-  const defaultDesc = 'BEAR & SOW — High-performance athletic wear engineered for discipline, movement, and everyday luxury. Pan-India air express delivery.';
+  const defaultDesc = 'BEAR & SOW — Oversized gymwear and training essentials. WhatsApp-assisted ordering and standard courier delivery.';
   const defaultImage = 'https://lh3.googleusercontent.com/aida-public/AB6AXuC0A_M4HqJNIIAusW1iTMaL94tnVHUlB2_7uyMjBw5mHw6BLBMJonDYlpbl1ks7zxdtF5jLW3oxBMrz9ZUSoacdbiSztre6lZoDTkvo9Apt6qGtxTxL2PLQibuZAUxKdZJVQD8YhaWaEAhApqCJQHkOjxDW8K-juFBWPSJxhzNXraK5jbwy0Vfos7iF5tBILTs-ByqMTeXYzQYYE66yCKJF6mcKz8kT6DF0rxTO3w';
   const currentUrl = url || window.location.href;
 

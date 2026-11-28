@@ -95,8 +95,8 @@ function wrapEmailShell({ title, previewText, contentHtml }) {
           <tr>
             <td style="padding: 24px 36px; background-color: #0c0c0e; border-top: 1px solid #1f1f23; text-align: center;">
               <p style="margin: 0 0 8px 0; font-size: 11px; color: #71717a; line-height: 18px;">
-                BEAR Performance Wear Pvt. Ltd. · High-Performance Athletic Gear &amp; Utilitarian Technical Apparel.<br />
-                Pan-India Air Dispatch &amp; Doorstep Logistics.
+                BEAR Performance Wear · Ambalapuzha, Alappuzha, Kerala, India — 688561.<br />
+                WhatsApp-Assisted Ordering &amp; Standard Courier Dispatch.
               </p>
               <p style="margin: 0; font-size: 10px; color: #52525b; line-height: 16px;">
                 This is an automated transactional message. If you did not initiate this activity, please contact our security desk immediately at <a href="mailto:support@bear.in" style="color: #a1a1aa; text-decoration: underline;">support@bear.in</a>.
@@ -360,7 +360,7 @@ export function renderOrderConfirmationEmail({
         <tr>
           <td align="center" style="padding-bottom: 20px;">
             <p style="margin: 0; font-size: 13px; color: #a1a1aa; line-height: 20px;">
-              Thank you, <strong style="color: #ffffff;">${safeName}</strong>. Your order <span style="color: #ffffff; font-family: monospace; font-weight: bold;">${safeOrderNumber}</span> is reserved and being prepped for express air logistics.
+              Thank you, <strong style="color: #ffffff;">${safeName}</strong>. Your order <span style="color: #ffffff; font-family: monospace; font-weight: bold;">${safeOrderNumber}</span> has been confirmed by our store team and queued for standard courier dispatch.
             </p>
           </td>
         </tr>
@@ -385,8 +385,8 @@ export function renderOrderConfirmationEmail({
                 <td align="right" style="font-size: 11px; color: #a1a1aa; padding-top: 6px;">${safeDate}</td>
               </tr>
               <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 6px;">Shipping Speed</td>
-                <td align="right" style="font-size: 11px; color: #34d399; font-weight: bold; padding-top: 6px;">Pan-India Express Air (Complimentary)</td>
+                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 6px;">Shipping</td>
+                <td align="right" style="font-size: 11px; color: #a1a1aa; font-weight: bold; padding-top: 6px;">Standard Courier (Confirmed on WhatsApp)</td>
               </tr>
             </table>
           </td>
@@ -491,7 +491,7 @@ Customer: ${safeName}
 ORDER ITEMS:
 ${textItems}
 
-Total Amount: ${fmtCurrency(total)} (Free Pan-India Air Express)
+Items Subtotal: ${fmtCurrency(total)} (Shipping & timing confirmed on WhatsApp)
 
 Delivery Address:
 ${addressLine}
@@ -512,7 +512,7 @@ BEAR Performance Wear Pvt. Ltd.`;
 export function renderShipmentDispatchedEmail({
   customerName,
   orderNumber,
-  carrierName = 'Priority Express Air',
+  carrierName = 'Standard Courier',
   trackingNumber,
   trackingUrl,
   storeTrackingUrl,
@@ -532,7 +532,7 @@ export function renderShipmentDispatchedEmail({
 
   const html = wrapEmailShell({
     title: `Your BEAR Order ${safeOrderNumber} Has Been Dispatched`,
-    previewText: `Your package ${safeOrderNumber} is airborne with ${safeCarrier} (AWB: ${safeAwb}).`,
+    previewText: `Your package ${safeOrderNumber} has been dispatched with ${safeCarrier} (Consignment: ${safeAwb}).`,
     contentHtml: `
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr>
@@ -550,7 +550,7 @@ export function renderShipmentDispatchedEmail({
         <tr>
           <td align="center" style="padding-bottom: 20px;">
             <p style="margin: 0; font-size: 13px; color: #a1a1aa; line-height: 20px;">
-              Good news, <strong style="color: #ffffff;">${safeName}</strong>. Your shipment has departed the fulfillment hub and is in transit via express air priority.
+              Good news, <strong style="color: #ffffff;">${safeName}</strong>. Your order has been dispatched via standard courier (${safeCarrier}).
             </p>
           </td>
         </tr>
@@ -571,7 +571,7 @@ export function renderShipmentDispatchedEmail({
                 <td align="right" style="font-size: 12px; font-weight: bold; color: #f4f4f5;">${safeCarrier}</td>
               </tr>
               <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Airway Bill (AWB)</td>
+                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Consignment Number</td>
                 <td align="right" style="font-size: 13px; font-weight: bold; color: #38bdf8; font-family: monospace; padding-top: 8px;">${safeAwb}</td>
               </tr>
               <tr>
@@ -579,8 +579,8 @@ export function renderShipmentDispatchedEmail({
                 <td align="right" style="font-size: 11px; color: #a1a1aa; padding-top: 8px;">${safeDate}</td>
               </tr>
               <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Transit Speed</td>
-                <td align="right" style="font-size: 11px; color: #34d399; font-weight: bold; padding-top: 8px;">Estimated 24-48h Delivery</td>
+                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Dispatch Origin</td>
+                <td align="right" style="font-size: 11px; color: #a1a1aa; padding-top: 8px;">Ambalapuzha, Alappuzha, Kerala — 688561</td>
               </tr>
             </table>
           </td>

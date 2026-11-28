@@ -1,12 +1,12 @@
 import { getMode, setMode, subscribe } from '../state/store.js';
-import { getFeatured, getProducts, getNewArrivals } from '../services/productService.js';
+import { getFeatured, getProducts, getNewArrivals, getAllActiveProducts, retryCatalogLoad } from '../services/productService.js';
 import { createProductCard } from '../components/productCard.js';
 import { getRecentlyViewedIds } from '../services/recentlyViewedService.js';
-import { products } from '../data/products.js';
 import { skeletonHome } from '../utils/skeletons.js';
 import heroBearImg from '../assets/hero/hero-bear.webp';
 import heroSowImg from '../assets/hero/hero-sow.webp';
 import { Icons } from '../utils/icons.js';
+import { buildResponsiveImageAttrs } from '../utils/imageUrl.js';
 
 // Canonical asset URL resolver with static fallback support
 const resolveAsset = (imported, staticPath) => {
@@ -25,104 +25,117 @@ export async function render(container) {
   const heroImageSrc = isSow ? HERO_SOW_SRC : HERO_BEAR_SRC;
   const heroFallbackPath = isSow ? '/assets/hero/hero-sow.webp' : '/assets/hero/hero-bear.webp';
 
-  // GPU-accelerated transition classes and explicit styling for CTA button
+  // Scope single canonical LCP preload to the active home hero URL
+  let preloadLink = document.getElementById('hero-lcp-preload');
+  if (!preloadLink) {
+    preloadLink = document.createElement('link');
+    preloadLink.id = 'hero-lcp-preload';
+    preloadLink.rel = 'preload';
+    preloadLink.as = 'image';
+    preloadLink.type = 'image/webp';
+    preloadLink.setAttribute('fetchpriority', 'high');
+    document.head.appendChild(preloadLink);
+  }
+  preloadLink.href = heroImageSrc;
+
+  // Dark editorial pill CTA button classes for light concrete hero
   const ctaBtnClasses = isSow
-    ? 'inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-white text-zinc-950 text-xs md:text-sm font-bold font-headline shadow-lg hover:bg-zinc-100 hover:shadow-xl active:scale-[0.98] transition-[transform,shadow,background-color] will-change-transform border border-white cursor-pointer select-none no-underline'
-    : 'inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-white text-black text-xs md:text-sm font-bold font-headline shadow-md hover:bg-zinc-100 hover:shadow-lg active:scale-[0.98] transition-[transform,shadow,background-color] will-change-transform border border-white cursor-pointer select-none no-underline';
+    ? 'inline-flex items-center gap-2 md:gap-2.5 px-4 py-2.5 md:px-6 md:py-3 rounded-full bg-[#2B211C] text-white text-[11px] sm:text-xs md:text-sm font-bold font-headline shadow-md hover:bg-black active:scale-[0.98] transition-[transform,shadow,background-color] will-change-transform cursor-pointer select-none no-underline whitespace-nowrap'
+    : 'inline-flex items-center gap-2 md:gap-2.5 px-4 py-2.5 md:px-6 md:py-3 rounded-full bg-[#111111] text-white text-[11px] sm:text-xs md:text-sm font-bold font-headline shadow-md hover:bg-black active:scale-[0.98] transition-[transform,shadow,background-color] will-change-transform cursor-pointer select-none no-underline whitespace-nowrap';
 
   container.innerHTML = skeletonHome();
 
   const page = document.createElement('div');
-  page.className = 'w-full flex flex-col pt-20 md:pt-24 pb-28 md:pb-12';
+  page.className = 'w-full flex flex-col pb-28 md:pb-12 overflow-x-hidden';
+
+  const syncHeroTopOffset = () => {
+    const headerEl = document.querySelector('#site-header header');
+    const annBar = document.getElementById('header-announcement-bar');
+    const isDesktop = window.innerWidth >= 768;
+
+    if (isDesktop) {
+      const annVisible = annBar && getComputedStyle(annBar).display !== 'none';
+      const annHeight = annVisible ? Math.round(annBar.getBoundingClientRect().height) : 0;
+      page.style.paddingTop = `${annHeight}px`;
+    } else {
+      const headerHeight = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 0;
+      page.style.paddingTop = `${headerHeight}px`;
+    }
+  };
+  syncHeroTopOffset();
 
   page.innerHTML = `
-    <!-- Top Hero Campaign Section -->
-    <section class="relative w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mt-2 md:mt-space-lg mb-6 md:mb-space-2xl">
-      <div class="relative w-full min-h-[440px] md:min-h-[580px] rounded-2xl md:rounded-lg overflow-hidden shadow-sm flex items-center bg-zinc-900" id="campaign-banner">
-        <!-- Hero Background Image (LCP Prioritized with Static Public Fallback) -->
-        <img 
-          src="${heroImageSrc}" 
-          alt="${isSow ? 'SOW Athletic Luxury Campaign' : 'BEAR High-Performance Campaign'}" 
-          class="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300"
-          id="hero-bg-img"
-          fetchpriority="high"
-          loading="eager"
-          decoding="async"
-          onerror="this.onerror=null; this.src='${heroFallbackPath}';"
-        />
-        <!-- Ambient Gradient Overlay -->
-        <div class="absolute inset-0 pointer-events-none" style="background: linear-gradient(to right, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.65) 50%, rgba(0,0,0,0.2) 100%);"></div>
+    <!-- Full-Bleed Editorial Hero Section -->
+    <section class="relative w-full mb-4 md:mb-8">
+      <div class="relative w-full overflow-hidden bg-[#DDD3C7] flex flex-col md:flex-row md:items-center md:justify-between min-h-[540px] sm:min-h-[580px] md:min-h-[86vh] lg:min-h-[89vh]" id="campaign-banner">
+        <!-- Hero Background Photo (Continuous edge-to-edge on both mobile and desktop) -->
+        <div class="absolute inset-0 h-full w-full overflow-hidden bg-[#D5C9BC]">
+          <img
+            src="${heroImageSrc}"
+            alt="${isSow ? 'SOW Good Things Take Reps Oversized Tee' : 'BEAR Built For More Oversized Tee'}"
+            class="w-full h-full object-cover object-[46%_10%] sm:object-[48%_10%] md:object-[52%_14%] transition-opacity duration-300"
+            id="hero-bg-img"
+            fetchpriority="high"
+            loading="eager"
+            decoding="async"
+            onerror="this.onerror=null; this.src='${heroFallbackPath}';"
+          />
+          <!-- Subtle left-side concrete readability feather -->
+          <div class="block absolute inset-0 pointer-events-none" style="background: linear-gradient(to right, rgba(221, 211, 199, 0.55) 0%, rgba(221, 211, 199, 0.15) 34%, rgba(221, 211, 199, 0) 52%);"></div>
+        </div>
 
-        <!-- Hero Content Overlay -->
-        <div class="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 items-center p-5 md:p-space-xl lg:p-space-2xl gap-5 md:gap-space-xl">
-          <div class="lg:col-span-7 flex flex-col items-start space-y-3.5 md:space-y-space-md text-white">
-            <div class="inline-flex items-center gap-space-xs px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-white shadow-sm border border-white/20">
-              <span class="w-2 h-2 rounded-full ${isSow ? 'bg-[#ffc3bb]' : 'bg-green-400'} animate-pulse"></span>
-              <span class="font-headline text-[10px] md:text-xs uppercase tracking-widest text-white/90 font-bold">
-                ${isSow ? 'SOW // ATHLETIC LUXURY CAPSULE' : 'SEASON 04 // ACTIVE REPOSITORY'}
-              </span>
-            </div>
+        <!-- Hero Content Overlay (Left editorial copy + Lower-right/Far-right product preview) -->
+        <div class="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 lg:px-16 pt-12 pb-5 md:py-0 md:pt-14 flex flex-col justify-between md:flex-row md:items-center md:justify-between gap-4 md:gap-6 bg-transparent flex-1">
+          <!-- LEFT: Two-line condensed headline, subtext & dark pill CTA -->
+          <div class="flex flex-col items-start text-left max-w-[58%] sm:max-w-[54%] md:max-w-[46%] lg:max-w-[42%]">
+            <h1 class="hero-condensed-display uppercase text-[#111111] text-[42px] sm:text-[50px] md:text-[80px] lg:text-[100px]" id="hero-title">
+              ${isSow ? '<span class="block">GOOD THINGS</span><span class="block">TAKE REPS.</span>' : '<span class="block">BUILT FOR</span><span class="block">MORE.</span>'}
+            </h1>
 
-            <div class="space-y-1 reveal reveal-d1" id="hero-headings">
-              <p class="font-headline text-xs tracking-widest uppercase text-white/70 font-semibold">
-                ${isSow ? 'NEW SOW DROP' : 'NEW BEAR RELEASE'}
-              </p>
-              <h1 class="font-display-hero text-3xl md:text-5xl uppercase tracking-tighter text-white font-bold leading-none font-headline" id="hero-title">
-                ${isSow ? 'POWER IN<br/>MOTION.' : 'BUILT FOR<br/>MORE.'}
-              </h1>
-            </div>
-
-            <p class="text-xs md:text-sm text-white/80 max-w-md leading-relaxed" id="hero-subtitle">
-              ${isSow 
-                ? 'Ergonomic compression and ribbed silhouettes sculpted for feminine grace and physical resilience. Breathable, squat-proof, and designed to move with you.' 
-                : 'Performance apparel engineered for unrelenting discipline, dynamic range of motion, and the everyday grind. Crafted with ultra-breathable heavy-GSM yarn.'}
+            <p class="text-xs sm:text-sm md:text-base lg:text-lg text-[#1F1D1B] font-medium mt-2 md:mt-3 mb-3.5 md:mb-5 max-w-[190px] sm:max-w-xs md:max-w-sm leading-snug" id="hero-subtitle">
+              ${isSow ? 'Oversized gymwear from SOW.' : 'Oversized gymwear by BEAR.'}
             </p>
 
-            <div class="pt-2 flex items-center flex-wrap gap-2.5 md:gap-space-md reveal reveal-d2">
-              <a 
-                href="#collection" 
-                class="${ctaBtnClasses}" 
-                id="hero-shop-collection-cta"
-                style="background-color: #ffffff !important; color: #111111 !important; border: 1.5px solid #ffffff !important; display: inline-flex !important;"
-              >
-                <span>Shop Collection</span>
-                <span class="flex items-center justify-center">${Icons.arrowRight}</span>
-              </a>
-              <div class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-white border border-white/20">
-                <span class="${isSow ? 'text-[#ffc3bb]' : 'text-green-400'}">${Icons.verified}</span>
-                <span class="text-[11px] font-semibold">
-                  ${isSow ? 'SculptSpun MicroRib™' : '260 GSM Interlock'}
-                </span>
-              </div>
-            </div>
+            <a
+              href="#collection"
+              class="${ctaBtnClasses}"
+              id="hero-shop-collection-cta"
+            >
+              <span>Explore the Collection</span>
+              <span class="flex items-center justify-center">${Icons.arrowRight}</span>
+            </a>
           </div>
 
-          <div class="hidden lg:flex lg:col-span-5 relative justify-end items-end">
-            <div class="w-full max-w-[360px] p-space-md rounded-2xl bg-white/95 backdrop-blur-md shadow-2xl flex items-center justify-between border border-black/10">
-              <div class="flex items-center gap-space-md">
-                <div class="w-12 h-12 rounded-full ${isSow ? 'bg-[#80534C]' : 'bg-black'} text-white flex items-center justify-center font-headline-sm text-headline-sm font-bold font-headline">
-                  01
-                </div>
-                <div>
-                  <p class="font-headline text-sm text-zinc-900 uppercase font-bold">
-                    ${isSow ? 'BEAR Vintage Ringer Tee' : 'Heavy Oversized Tee'}
-                  </p>
-                  <p class="text-xs text-zinc-500">
-                    ${isSow ? 'Terracotta / Washed Rose • Relaxed Fit' : 'Washed Oatmeal • Oversized Fit'}
-                  </p>
-                </div>
+          <!-- LOWER-RIGHT (mobile) / FAR-RIGHT (desktop): Compact Square Product Preview Card -->
+          <div class="flex items-end justify-end self-end md:self-auto md:pt-20" id="hero-preview-slot">
+            <a
+              href="#collection"
+              id="hero-preview-card"
+              class="group flex flex-col items-start w-[116px] sm:w-[132px] md:w-[168px] lg:w-[190px] no-underline"
+            >
+              <div class="w-full aspect-square rounded-lg md:rounded-xl border border-black/35 overflow-hidden bg-[#D5C9BC]/60 shrink-0 shadow-xs">
+                <div class="w-full h-full animate-pulse bg-[#CBBFB2]" id="hero-preview-img-wrap"></div>
               </div>
-              <div class="text-right">
-                <p class="text-base text-zinc-950 font-bold font-headline">
-                  ${isSow ? '₹1,199' : '₹999'}
+              <div class="mt-1.5 md:mt-2.5 text-left w-full min-w-0">
+                <p class="font-headline text-[11px] sm:text-xs md:text-sm font-bold text-[#111111] truncate" id="hero-preview-title">
+                  ${isSow ? 'Good Things Take Reps Oversized Tee' : 'Warrior Oversized Tee'}
                 </p>
-                <span class="text-[10px] text-green-700 uppercase font-bold">In Stock</span>
+                <p class="text-[10px] sm:text-[11px] md:text-xs text-[#4A433C] font-medium mt-0.5" id="hero-preview-status">
+                  Loading...
+                </p>
               </div>
-            </div>
+            </a>
           </div>
         </div>
       </div>
     </section>
+
+    <!-- Collection Section Heading (visible at bottom of initial desktop viewport) -->
+    <div class="w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mb-4 md:mb-6">
+      <h2 class="font-headline text-xl md:text-2xl font-extrabold tracking-tight text-zinc-950">
+        ${isSow ? 'The SOW Collection' : 'The BEAR Collection'}
+      </h2>
+    </div>
 
     <!-- Category Matrix -->
     <section class="w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mb-6 md:mb-space-2xl">
@@ -138,50 +151,14 @@ export async function render(container) {
         </a>
       </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-gutter-desktop">
-        <!-- Category 1 -->
-        <a href="#collection" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80">
-          <div class="w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
-            <img src="${isSow ? 'https://lh3.googleusercontent.com/aida-public/AB6AXuAwJwjClrMEmcZdI7T5_s4E_hHPVNSvONzixL7JG9-QvsrOFNVHsJuM34lczkEnDZwBuddxz_XYgYNG3dVxfyDWbS9nWSmYIm9hoZqLJC2kjzY0eZzeqffaWX-YYCyBV25Vha3ShEgy8-DsQyeiv8v-7doFJr0Aw4myGI4pHt412ia-kqZZyIN1J3O23yjiYoMKkZDS_f51t6qAJ4pXlwdu3EG3rgGzswUdnY2fxQ' : 'https://lh3.googleusercontent.com/aida-public/AB6AXuCCzKTdaaLRbanuHgk9tAnT3Od__K8RJ47QNldYiRR7AoApQCc0HaB6DuiijDI5ZEsm_MO36AofuWSm3CtHtIHJdUo8d3wJzYt5KYDvHtElcj6lVKsIi7pIJ1VneHGXzzBkdECisyUWAX_3O0YzSplDkpd2O2JyP3TdEAs03UoHehNq07xRUXrRNGRT1Cav6rakkFNYrqdyZSGUBe6S931X1B2eLXQOeaWtVGZ8bw'}" alt="${isSow ? 'Sports Bras' : 'T-Shirts'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-gutter-desktop" id="home-category-grid">
+        ${[1, 2, 3, 4].map(() => `
+          <div class="animate-pulse rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 border border-zinc-200/80 flex flex-col items-center">
+            <div class="w-full aspect-square rounded-lg sm:rounded-xl bg-zinc-100 mb-2"></div>
+            <div class="h-3 bg-zinc-100 rounded w-2/3 mt-1.5"></div>
+            <div class="h-2.5 bg-zinc-100 rounded w-1/2 mt-1"></div>
           </div>
-          <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
-            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${isSow ? 'Sports Bras' : 'T-Shirts'}</h3>
-            <p class="text-[11px] text-zinc-400 font-medium truncate w-full text-center mt-0.5">${isSow ? '8 Items' : '24 Items'}</p>
-          </div>
-        </a>
-
-        <!-- Category 2 -->
-        <a href="#collection" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80">
-          <div class="w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
-            <img src="${isSow ? 'https://lh3.googleusercontent.com/aida-public/AB6AXuA4Mwdd33IQiXxYvoZjoUYwVaNsHMyQqHGgfwrOLC7mgwyMN3lSQTRaAsvH_c2sWptQerXsbHRreHedH5S_sijZ2e9eD11keAse9pyNAJaO8GNrRM_mIUVfqDic0edxJTyW_sOIZDPUKThT-y1_8bMr9J7Yal_Sbrxk3jvw0pWsNV9HEJZeHeb9ZGWzF83475qVnVZTEVvoPfuPh-_QdwrIvx2C35dqyAykokYYRw' : 'https://lh3.googleusercontent.com/aida-public/AB6AXuBZfUaCLWobDsFeaa3fUotfDOwDwDCxViQiwoun9TK6_dXUUQXFOlWFGADID0ZMmkVuKjshRg_yXJ_0z9ern--ww8BVZ0wSTA7axQtzGhOEm14Kbno0vi-J495g6ghRL0de6ua4PncYU_8gVguf39AOI0U8ta6Agsn3oGpaUhfCyQYJhEJhNpyPwWR_3wWKE1p-FYpNffpR1LfSXhpLQ1ufI_FWbeQ2rivNiV_9uQ'}" alt="${isSow ? 'Contour Tights' : 'Tank Tops'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />
-          </div>
-          <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
-            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${isSow ? 'Contour Tights' : 'Tank Tops'}</h3>
-            <p class="text-[11px] text-zinc-400 font-medium truncate w-full text-center mt-0.5">${isSow ? '10 Items' : '12 Items'}</p>
-          </div>
-        </a>
-
-        <!-- Category 3 -->
-        <a href="#collection" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80">
-          <div class="w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
-            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDQEiogc_cPXim5UCGnhYNjkqhNBolHTUYVLmqhnzr9avfYJ3iL_FxP5Ms6egN1z6_30qHnq1THf0gkHHYr4apPcM0A0i6Za-NpBQlrl6THFESDuh0cwSL-TFQ8yhT03GNn129FPbbTTjblL7Td3hyUSQd0l7a6iquHpLS_cJ81XPtoOcbfO17xZxFBhAjnP4-vaB3dtZDRi8lytMq4pOCSwyvG41cKE6fHzltWvQ" alt="${isSow ? 'Biker Shorts' : 'Shorts'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />
-          </div>
-          <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
-            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${isSow ? 'Biker Shorts' : 'Shorts'}</h3>
-            <p class="text-[11px] text-zinc-400 font-medium truncate w-full text-center mt-0.5">${isSow ? '18 Items' : '18 Items'}</p>
-          </div>
-        </a>
-
-        <!-- Category 4 -->
-        <a href="#collection" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80">
-          <div class="w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
-            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBQEsW48g189o2HUpuW4bFaJfaUBgKBVtO_OU2E2bAnL3yp0UngrE1oIWVJ1yPQ2P1bop8H5Y8cG8KxRVAC6oX4H52nf0pDhKf2Y5sJvekTMYg237GbPCjj4GlRHLMzgoa0-2RscYX7onBeEc4Ijz5jTQAQS_vad33JlCG9u4Y2BA7c7uFJFhcSQBo6kLHg6sjIQKx_ORBdCq-Fx4OsagH26f8nNj45yBC2rSlMsA" alt="${isSow ? 'Ribbed Tops' : 'Joggers'}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />
-          </div>
-          <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
-            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${isSow ? 'Ribbed Tops' : 'Joggers'}</h3>
-            <p class="text-[11px] text-zinc-400 font-medium truncate w-full text-center mt-0.5">${isSow ? '14 Items' : '14 Items'}</p>
-          </div>
-        </a>
+        `).join('')}
       </div>
     </section>
 
@@ -190,8 +167,8 @@ export async function render(container) {
       <div class="flex items-end justify-between mb-3 md:mb-space-lg">
         <div>
           <div class="flex items-center gap-1.5 text-zinc-400 mb-0.5">
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-950 text-white text-[9px] uppercase font-bold tracking-wider font-headline border border-white/10">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${isSow ? 'bg-[#80534C] text-white border-[#80534C]/20' : 'bg-zinc-950 text-white border-white/10'} text-[9px] uppercase font-bold tracking-wider font-headline border">
+              <span class="w-1.5 h-1.5 rounded-full ${isSow ? 'bg-[#ffc3bb]' : 'bg-white'} animate-pulse"></span>
               <span>JUST DROPPED</span>
             </span>
             <span>•</span>
@@ -267,9 +244,9 @@ export async function render(container) {
             ${Icons.shipping}
           </div>
           <div>
-            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold mb-0.5">Complimentary Shipping</h3>
+            <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold mb-0.5">Standard Courier Shipping</h3>
             <p class="text-xs text-zinc-500 leading-relaxed">
-              Zero delivery charges nationwide across India. Dispatched securely.
+              We ship through standard courier partners such as DTDC. Delivery availability, shipping charges, and timing are confirmed on WhatsApp.
             </p>
           </div>
         </div>
@@ -335,47 +312,239 @@ export async function render(container) {
   container.innerHTML = '';
   container.appendChild(page);
 
-  // Await product fetching in parallel and cleanly replace skeletons
-  const [activeProducts, newArrivalProducts] = await Promise.all([
-    getProducts(currentMode),
-    getNewArrivals(currentMode),
-  ]);
+  // Await product fetching in parallel and cleanly replace skeletons; show Retry state on API failure
+  async function loadHomeCatalog() {
+    const newArrivalsGrid = page.querySelector('#home-new-arrivals-grid');
+    const newArrivalsSection = page.querySelector('#home-new-arrivals-section');
+    const primaryGrid = page.querySelector('#home-primary-grid');
+    const coreDropsSection = page.querySelector('#core-drops-section');
 
-  const newArrivalsGrid = page.querySelector('#home-new-arrivals-grid');
-  const newArrivalsSection = page.querySelector('#home-new-arrivals-section');
-  if (newArrivalsGrid) {
-    newArrivalsGrid.innerHTML = '';
-    if (newArrivalProducts && newArrivalProducts.length > 0) {
-      newArrivalProducts.slice(0, 4).forEach((p) => {
-        newArrivalsGrid.appendChild(createProductCard(p));
-      });
-    } else if (newArrivalsSection) {
-      newArrivalsSection.classList.add('hidden');
+    try {
+      const [activeProducts, newArrivalProducts, allActive] = await Promise.all([
+        getProducts(currentMode),
+        getNewArrivals(currentMode),
+        getAllActiveProducts(),
+      ]);
+
+      const inStockProducts = activeProducts.filter((p) => !p.isComingSoon);
+      const comingSoonProducts = activeProducts.filter((p) => p.isComingSoon);
+
+      // Hydrate far-right Hero Product Preview Card from actual live listing
+      const previewCard = page.querySelector('#hero-preview-card');
+      const previewImgWrap = page.querySelector('#hero-preview-img-wrap');
+      const previewTitle = page.querySelector('#hero-preview-title');
+      const previewStatus = page.querySelector('#hero-preview-status');
+      if (previewCard && activeProducts.length > 0) {
+        const targetPreview =
+          activeProducts.find((p) =>
+            isSow
+              ? p.name.toLowerCase().includes('good things take reps')
+              : p.name.toLowerCase().includes('warrior')
+          ) || activeProducts[0];
+
+        if (targetPreview) {
+          const previewColour = targetPreview.colours?.[0]?.name || 'Standard';
+          const colourGallery = targetPreview.imagesByColour?.[previewColour] || targetPreview.images || [];
+          // Prefer garment flat-lay/front photo from the listing
+          const previewImgUrl = colourGallery[2] || colourGallery[0] || targetPreview.images?.[0] || '';
+          const previewImgAttrs = buildResponsiveImageAttrs(previewImgUrl, {
+            widths: [200, 320, 480],
+            sizes: '(max-width: 768px) 96px, 190px',
+            defaultWidth: 320,
+          });
+          previewCard.setAttribute(
+            'href',
+            `#product/${targetPreview.slug}${previewColour !== 'Standard' ? `?colour=${encodeURIComponent(previewColour)}` : ''}`
+          );
+          if (previewImgWrap && previewImgAttrs.src) {
+            previewImgWrap.className = 'w-full h-full';
+            previewImgWrap.innerHTML = `<img src="${previewImgAttrs.src}" ${previewImgAttrs.srcset ? `srcset="${previewImgAttrs.srcset}" sizes="${previewImgAttrs.sizes}"` : ''} alt="${targetPreview.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="eager" decoding="async" onerror="if(this.src!=='${previewImgAttrs.fallbackSrc}'){this.removeAttribute('srcset');this.src='${previewImgAttrs.fallbackSrc}';}" />`;
+          }
+          if (previewTitle) previewTitle.textContent = targetPreview.name;
+          if (previewStatus) {
+            previewStatus.textContent = targetPreview.isComingSoon ? 'Preorder' : 'Available Now';
+          }
+        }
+      }
+
+      // Populate Category Matrix with 4 distinct boxes and 4 unique real product images
+      const categoryGrid = page.querySelector('#home-category-grid');
+      if (categoryGrid) {
+        const tshirts = activeProducts.filter((p) => (p.category || '').toLowerCase().includes('t-shirt'));
+        const oversized = activeProducts.filter((p) => (p.name || '').toLowerCase().includes('oversized'));
+        const tanks = activeProducts.filter((p) => (p.category || '').toLowerCase().includes('tank') || (p.name || '').toLowerCase().includes('vest'));
+        const graphics = activeProducts.filter((p) => {
+          const n = (p.name || '').toLowerCase();
+          return n.includes('warrior') || n.includes('progress') || n.includes('mascot') || n.includes('24/7') || n.includes('ringer');
+        });
+
+        const candidateBoxes = isSow
+          ? [
+              { title: 'T-Shirts', filter: 't-shirts', items: tshirts },
+              { title: 'Oversized Tees', filter: 'oversized', items: oversized },
+              { title: 'Ringer & Graphic', filter: 'graphic', items: graphics },
+              { title: 'All SOW Drops', filter: 'all', items: activeProducts },
+            ]
+          : [
+              { title: 'T-Shirts', filter: 't-shirts', items: tshirts },
+              { title: 'Oversized Tees', filter: 'oversized', items: oversized },
+              { title: 'Vests & Tanks', filter: 'vests', items: tanks },
+              { title: 'Graphic Drops', filter: 'graphic', items: graphics },
+            ];
+
+        const usedImages = new Set();
+        const allPoolImages = activeProducts.flatMap((p) => p.images || []).filter(Boolean);
+
+        function pickUniqueImage(items) {
+          // Try primary image of each matching product first
+          for (const p of items) {
+            for (const url of (p.images || [])) {
+              if (url && !usedImages.has(url)) {
+                usedImages.add(url);
+                return url;
+              }
+            }
+          }
+          // Fallback to any unused image in the active mode's catalogue
+          for (const url of allPoolImages) {
+            if (!usedImages.has(url)) {
+              usedImages.add(url);
+              return url;
+            }
+          }
+          return items[0]?.images?.[0] || allPoolImages[0] || '';
+        }
+
+        const boxes = candidateBoxes.map((cat) => {
+          const items = cat.items.length > 0 ? cat.items : activeProducts;
+          const uniqueUrl = pickUniqueImage(items);
+          const allPreview = items.length === 0 || items.every((p) => p.isComingSoon);
+          const countLabel =
+            cat.items.length > 0
+              ? `${cat.items.length} ${cat.items.length === 1 ? 'Design' : 'Designs'}${allPreview ? ' · Preorder' : ''}`
+              : 'Preorder';
+          return { ...cat, uniqueUrl, allPreview, countLabel };
+        });
+
+        categoryGrid.innerHTML = boxes
+          .map((cat) => {
+            const img = buildResponsiveImageAttrs(cat.uniqueUrl, {
+              widths: [200, 320, 480],
+              sizes: '(max-width: 768px) 44vw, 280px',
+              defaultWidth: 320,
+            });
+            return `
+              <a href="#collection?category=${encodeURIComponent(cat.filter)}" class="group relative rounded-xl sm:rounded-2xl bg-white p-3 pb-4 sm:p-4 sm:pb-5 shadow-xs hover:shadow-md transition-[transform,shadow] duration-300 ease-out hover:-translate-y-1 will-change-transform flex flex-col items-center border border-zinc-200/80 no-underline">
+                <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-zinc-100 mb-2">
+                  ${img.src ? `<img src="${img.src}" ${img.srcset ? `srcset="${img.srcset}" sizes="${img.sizes}"` : ''} alt="${cat.title}" width="320" height="320" loading="lazy" decoding="async" onerror="if(this.src!=='${img.fallbackSrc}'){this.removeAttribute('srcset');this.src='${img.fallbackSrc}';}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 will-change-transform rounded-lg sm:rounded-xl" />` : ''}
+                  ${cat.allPreview ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full ${isSow ? 'bg-[#332923]/90 text-[#FAF7F5]' : 'bg-zinc-950/90 text-white'} font-headline text-[8.5px] uppercase font-bold tracking-wider">Preorder</span>` : ''}
+                </div>
+                <div class="w-full pt-1.5 flex flex-col items-center justify-center text-center min-w-0">
+                  <h3 class="font-headline text-xs sm:text-sm text-zinc-900 uppercase font-bold tracking-wide truncate w-full text-center">${cat.title}</h3>
+                  <p class="text-[11px] text-zinc-500 font-medium truncate w-full text-center mt-0.5">${cat.countLabel}</p>
+                </div>
+              </a>
+            `;
+          })
+          .join('');
+      }
+
+      if (newArrivalsGrid) {
+        newArrivalsGrid.innerHTML = '';
+        const regularNew = (newArrivalProducts || []).filter((p) => !p.isComingSoon);
+        if (regularNew.length > 0) {
+          regularNew.slice(0, 4).forEach((p) => {
+            newArrivalsGrid.appendChild(createProductCard(p));
+          });
+        } else if (newArrivalsSection) {
+          newArrivalsSection.classList.add('hidden');
+        }
+      }
+
+      if (primaryGrid) {
+        primaryGrid.innerHTML = '';
+        if (inStockProducts.length > 0) {
+          inStockProducts.slice(0, 8).forEach((p) => {
+            primaryGrid.appendChild(createProductCard(p));
+          });
+        } else if (coreDropsSection) {
+          coreDropsSection.classList.add('hidden');
+        }
+      }
+
+      // Separate Coming Soon Design Previews section
+      let comingSoonSection = page.querySelector('#home-coming-soon-section');
+      if (comingSoonProducts.length > 0) {
+        if (!comingSoonSection && coreDropsSection) {
+          comingSoonSection = document.createElement('section');
+          comingSoonSection.id = 'home-coming-soon-section';
+          comingSoonSection.className = 'w-full max-w-[1360px] mx-auto px-4 md:px-gutter-desktop mb-8 md:mb-space-2xl';
+          comingSoonSection.innerHTML = `
+            <div class="flex items-end justify-between mb-3 md:mb-space-lg">
+              <div>
+                <div class="flex items-center gap-1.5 text-zinc-400 mb-0.5">
+                  <span class="text-[10px] md:text-xs uppercase tracking-wider font-bold font-headline">DESIGN PREVIEW</span>
+                  <span>•</span>
+                  <span class="text-[10px] md:text-xs text-zinc-600 uppercase font-bold font-headline">PREORDER</span>
+                </div>
+                <h2 class="font-headline text-lg md:text-2xl text-zinc-950 uppercase font-bold tracking-tight">
+                  ${isSow ? 'SOW Preorder' : 'BEAR Preorder'}
+                </h2>
+              </div>
+              <a href="#collection" class="text-xs font-bold text-zinc-700 hover:text-black uppercase font-headline inline-flex items-center gap-1">
+                Preview All <span>${Icons.chevronRight}</span>
+              </a>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4" id="home-coming-soon-grid"></div>
+          `;
+          coreDropsSection.insertAdjacentElement('afterend', comingSoonSection);
+        }
+        const csGrid = comingSoonSection?.querySelector('#home-coming-soon-grid');
+        if (csGrid) {
+          csGrid.innerHTML = '';
+          comingSoonProducts.slice(0, 8).forEach((p) => csGrid.appendChild(createProductCard(p)));
+        }
+      }
+
+      // Populate Recently Viewed Products from active live catalogue only
+      const recentSection = page.querySelector('#home-recent-section');
+      const recentGrid = page.querySelector('#home-recent-grid');
+      const recentIds = getRecentlyViewedIds();
+
+      if (recentSection && recentGrid && recentIds.length > 0) {
+        const recentProducts = allActive.filter((p) => recentIds.includes(p.id)).slice(0, 4);
+        if (recentProducts.length > 0) {
+          recentSection.classList.remove('hidden');
+          recentGrid.innerHTML = '';
+          recentProducts.forEach((p) => {
+            recentGrid.appendChild(createProductCard(p));
+          });
+        }
+      }
+    } catch {
+      if (newArrivalsSection) newArrivalsSection.classList.add('hidden');
+      if (primaryGrid) {
+        primaryGrid.innerHTML = `
+          <div class="col-span-2 md:col-span-3 lg:col-span-4 py-12 px-6 rounded-2xl border border-zinc-200 bg-white text-center">
+            <p class="font-headline text-sm font-bold uppercase text-zinc-950 mb-1">Unable to load catalogue</p>
+            <p class="text-xs text-zinc-500 mb-4">Please check your connection and try again.</p>
+            <button type="button" id="retry-home-catalog-btn" class="px-6 py-2.5 rounded-full bg-black text-white text-xs font-bold uppercase font-headline cursor-pointer">
+              Retry Loading
+            </button>
+          </div>
+        `;
+        primaryGrid.querySelector('#retry-home-catalog-btn')?.addEventListener('click', async () => {
+          primaryGrid.innerHTML = '<div class="col-span-2 md:col-span-3 lg:col-span-4 py-10 text-center text-xs text-zinc-500">Retrying...</div>';
+          try {
+            await retryCatalogLoad();
+          } catch { /* handled by loadHomeCatalog */ }
+          loadHomeCatalog();
+        });
+      }
     }
   }
 
-  const primaryGrid = page.querySelector('#home-primary-grid');
-  if (primaryGrid) {
-    primaryGrid.innerHTML = '';
-    activeProducts.slice(0, 8).forEach((p) => {
-      primaryGrid.appendChild(createProductCard(p));
-    });
-  }
-
-  // Populate Recently Viewed Products
-  const recentSection = page.querySelector('#home-recent-section');
-  const recentGrid = page.querySelector('#home-recent-grid');
-  const recentIds = getRecentlyViewedIds();
-
-  if (recentSection && recentGrid && recentIds.length > 0) {
-    const recentProducts = products.filter((p) => recentIds.includes(p.id)).slice(0, 4);
-    if (recentProducts.length > 0) {
-      recentSection.classList.remove('hidden');
-      recentProducts.forEach((p) => {
-        recentGrid.appendChild(createProductCard(p));
-      });
-    }
-  }
+  await loadHomeCatalog();
 
   // Newsletter submission
   const nlForm = page.querySelector('#newsletter-form');
@@ -385,6 +554,22 @@ export async function render(container) {
     nlForm.style.display = 'none';
     nlSuccess?.classList.remove('hidden');
   });
+
+  // Keep hero flush against the announcement bar (desktop) or mobile header on resize/promo updates
+  syncHeroTopOffset();
+  const headerEl = document.querySelector('#site-header header');
+  const resizeObserver = typeof ResizeObserver !== 'undefined' && headerEl
+    ? new ResizeObserver(() => syncHeroTopOffset())
+    : null;
+  if (resizeObserver && headerEl) {
+    resizeObserver.observe(headerEl);
+  }
+  window.addEventListener('resize', syncHeroTopOffset, { passive: true });
+
+  return () => {
+    resizeObserver?.disconnect();
+    window.removeEventListener('resize', syncHeroTopOffset);
+  };
 }
 
 export default { render };
