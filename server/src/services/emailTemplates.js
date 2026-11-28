@@ -516,131 +516,140 @@ export function renderShipmentDispatchedEmail({
   trackingNumber,
   trackingUrl,
   storeTrackingUrl,
-  supportEmail = 'support@bear.in',
   dispatchedAt = new Date().toISOString(),
 }) {
-  const safeName = escapeHtml(customerName || 'Athlete');
-  const safeOrderNumber = escapeHtml(orderNumber);
-  const safeCarrier = escapeHtml(carrierName);
-  const safeAwb = escapeHtml(trackingNumber || 'Tracking Link on Dashboard');
-  const safeSupport = escapeHtml(supportEmail);
+  const safeOrderNumber = escapeHtml(orderNumber || '');
+  const safeCarrier = escapeHtml(carrierName || 'Standard Courier');
+  const safeAwb = escapeHtml(trackingNumber || 'Pending');
   const safeDate = new Date(dispatchedAt).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
+  const primaryTrackUrl = trackingUrl || storeTrackingUrl || '#';
+  const safeTrackUrl = escapeHtml(primaryTrackUrl);
 
-  const html = wrapEmailShell({
-    title: `Your BEAR Order ${safeOrderNumber} Has Been Dispatched`,
-    previewText: `Your package ${safeOrderNumber} has been dispatched with ${safeCarrier} (Consignment: ${safeAwb}).`,
-    contentHtml: `
-      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-        <tr>
-          <td align="center" style="padding-bottom: 16px;">
-            ${ICONS.truck}
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding-bottom: 6px;">
-            <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #f4f4f5; text-transform: uppercase;">
-              Your Gear is En Route
-            </h1>
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding-bottom: 20px;">
-            <p style="margin: 0; font-size: 13px; color: #a1a1aa; line-height: 20px;">
-              Good news, <strong style="color: #ffffff;">${safeName}</strong>. Your order has been dispatched via standard courier (${safeCarrier}).
-            </p>
-          </td>
-        </tr>
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BEAR — Your order has shipped.</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F6F1E8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #18181B; -webkit-font-smoothing: antialiased;">
+  <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">
+    Your BEAR order ${safeOrderNumber} has been dispatched via ${safeCarrier} (${safeAwb}).
+  </div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F6F1E8;">
+    <tr>
+      <td align="center" style="padding: 32px 16px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #FFFFFF; border: 1px solid #E5DFD3;">
+          <tr>
+            <td style="padding: 40px 32px 36px 32px;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <!-- BEAR. Wordmark -->
+                <tr>
+                  <td style="padding-bottom: 28px; font-size: 24px; font-weight: 900; letter-spacing: -0.03em; color: #111111; line-height: 1;">
+                    BEAR.
+                  </td>
+                </tr>
 
-        <!-- STATUS STEPPER (HIGHLIGHTS SHIPPED) -->
-        <tr>
-          <td>
-            ${renderStatusStepper('shipped')}
-          </td>
-        </tr>
+                <!-- Eyebrow -->
+                <tr>
+                  <td style="padding-bottom: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #52525B;">
+                    SHIPPING UPDATE
+                  </td>
+                </tr>
 
-        <!-- LOGISTICS TRACKING CARD -->
-        <tr>
-          <td style="padding-bottom: 24px;">
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 18px 20px;">
-              <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Courier Partner</td>
-                <td align="right" style="font-size: 12px; font-weight: bold; color: #f4f4f5;">${safeCarrier}</td>
-              </tr>
-              <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Consignment Number</td>
-                <td align="right" style="font-size: 13px; font-weight: bold; color: #38bdf8; font-family: monospace; padding-top: 8px;">${safeAwb}</td>
-              </tr>
-              <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Dispatch Date</td>
-                <td align="right" style="font-size: 11px; color: #a1a1aa; padding-top: 8px;">${safeDate}</td>
-              </tr>
-              <tr>
-                <td style="font-size: 11px; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 8px;">Dispatch Origin</td>
-                <td align="right" style="font-size: 11px; color: #a1a1aa; padding-top: 8px;">Ambalapuzha, Alappuzha, Kerala — 688561</td>
-              </tr>
-            </table>
-          </td>
-        </tr>
+                <!-- Headline -->
+                <tr>
+                  <td style="padding-bottom: 10px;">
+                    <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: #18181B;">
+                      Your order has shipped.
+                    </h1>
+                  </td>
+                </tr>
 
-        <!-- ACTION BUTTONS -->
-        <tr>
-          <td align="center" style="padding-bottom: 28px;">
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-              ${trackingUrl ? `
-              <tr>
-                <td align="center" style="padding-bottom: 12px;">
-                  <a href="${escapeHtml(trackingUrl)}" target="_blank" style="display: block; width: 100%; max-width: 320px; background-color: #ffffff; color: #09090b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; text-decoration: none; padding: 14px 24px; border-radius: 9999px; text-align: center;">
-                    Track on ${safeCarrier} →
-                  </a>
-                </td>
-              </tr>
-              ` : ''}
-              ${storeTrackingUrl ? `
-              <tr>
-                <td align="center">
-                  <a href="${escapeHtml(storeTrackingUrl)}" target="_blank" style="display: block; width: 100%; max-width: 320px; background-color: #18181b; border: 1px solid #3f3f46; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; text-decoration: none; padding: 12px 24px; border-radius: 9999px; text-align: center;">
-                    View in BEAR Storefront
-                  </a>
-                </td>
-              </tr>
-              ` : ''}
-            </table>
-          </td>
-        </tr>
+                <!-- Subtext -->
+                <tr>
+                  <td style="padding-bottom: 28px; font-size: 15px; line-height: 22px; color: #3F3F46;">
+                    Your BEAR order is on its way.
+                  </td>
+                </tr>
 
-        <!-- FOOTER SUPPORT NOTE -->
-        <tr>
-          <td align="center" style="padding-top: 12px; border-top: 1px solid #1f1f23;">
-            <p style="margin: 0; font-size: 11px; color: #71717a;">
-              Need to reschedule doorstep delivery? Contact <a href="mailto:${safeSupport}" style="color: #f4f4f5; text-decoration: underline;">${safeSupport}</a>.
-            </p>
-          </td>
-        </tr>
+                <!-- Pale Cream Details Panel -->
+                <tr>
+                  <td style="padding-bottom: 30px;">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #FBF8F2; border: 1px solid #E8E1D5; border-radius: 10px;">
+                      <tr>
+                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Order</td>
+                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeOrderNumber}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Courier</td>
+                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeCarrier}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; color: #52525B;">Consignment number</td>
+                        <td align="right" style="padding: 16px 20px; border-bottom: 1px solid #EAE4D8; font-size: 14px; font-weight: 700; color: #18181B;">${safeAwb}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 16px 20px; font-size: 14px; color: #52525B;">Dispatched</td>
+                        <td align="right" style="padding: 16px 20px; font-size: 14px; font-weight: 700; color: #18181B;">${escapeHtml(safeDate)}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
 
-      </table>
-    `,
-  });
+                <!-- Single Black CTA Button -->
+                <tr>
+                  <td align="center" style="padding-bottom: 24px;">
+                    <a href="${safeTrackUrl}" target="_blank" style="display: inline-block; background-color: #111111; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 36px; border-radius: 9999px; line-height: 1.2;">
+                      Track your order &rarr;
+                    </a>
+                  </td>
+                </tr>
 
-  const text = `BEAR PERFORMANCE WEAR — SHIPMENT DISPATCHED
+                <!-- WhatsApp Support Note -->
+                <tr>
+                  <td align="center" style="padding-bottom: 28px; font-size: 13px; line-height: 20px; color: #52525B;">
+                    For order questions, use your existing WhatsApp conversation with BEAR.
+                  </td>
+                </tr>
 
-Your order ${safeOrderNumber} has been dispatched!
+                <!-- Divider + Footer -->
+                <tr>
+                  <td align="center" style="padding-top: 22px; border-top: 1px solid #E5DFD3; font-size: 12px; line-height: 19px; color: #52525B;">
+                    <div style="font-weight: 700; color: #18181B; margin-bottom: 2px;">BEAR Performance Wear</div>
+                    <div>Ambalapuzha, Alappuzha, Kerala &middot; 688561</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
-Courier: ${safeCarrier}
-Airway Bill (AWB): ${safeAwb}
-Dispatch Date: ${safeDate}
+  const text = `BEAR.
 
-Track via Courier:
-${trackingUrl || 'N/A'}
+SHIPPING UPDATE
+Your order has shipped.
+Your BEAR order is on its way.
 
-Track on BEAR Store:
-${storeTrackingUrl || 'N/A'}
+Order: ${orderNumber || ''}
+Courier: ${carrierName || 'Standard Courier'}
+Consignment number: ${trackingNumber || 'Pending'}
+Dispatched: ${safeDate}
 
-Support: ${safeSupport}
-BEAR Performance Wear Pvt. Ltd.`;
+Track your order: ${primaryTrackUrl}
+
+For order questions, use your existing WhatsApp conversation with BEAR.
+
+BEAR Performance Wear · Ambalapuzha, Alappuzha, Kerala · 688561.`;
 
   return { html, text };
 }

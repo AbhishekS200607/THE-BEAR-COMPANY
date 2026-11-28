@@ -88,6 +88,23 @@ export async function bulkUpdateOrderStatus(orderIds, status, notes = '') {
   return { success: true, count: results.filter(r => r.status === 'fulfilled').length };
 }
 
+export async function deleteOrder(id) {
+  const d = await apiFetch(`/orders/${id}`, {
+    method: 'DELETE',
+  });
+  if (d?.success) return d.data;
+  throw new Error(d?.error?.message || 'Failed to delete order');
+}
+
+export async function bulkDeleteOrders(orderIds) {
+  const results = await Promise.allSettled(orderIds.map(id => deleteOrder(id)));
+  const deleted = results.filter(r => r.status === 'fulfilled').length;
+  if (deleted === 0 && orderIds.length > 0) {
+    throw new Error('Failed to delete selected orders');
+  }
+  return { success: true, count: deleted };
+}
+
 // ── 3. Inventory Matrix ───────────────────────────────────────────────────────
 
 export async function getInventory() {
@@ -529,6 +546,8 @@ export default {
   getDashboard,
   getOrders,
   updateOrderStatus,
+  deleteOrder,
+  bulkDeleteOrders,
   getFulfillment,
   assignFulfillmentStaff,
   bulkUpdateFulfillmentStatus,

@@ -1,4 +1,4 @@
-import { getOrders, updateOrderStatus, bulkUpdateOrderStatus } from '../services/adminService.js';
+import { getOrders, updateOrderStatus, bulkUpdateOrderStatus, deleteOrder, bulkDeleteOrders } from '../services/adminService.js';
 import { fmtCurrency, fmtDate, statusBadge, timeAgo, spinner, openModal, showToast } from '../helpers.js';
 import { getIcon } from '../utils/icons.js';
 
@@ -226,6 +226,10 @@ export async function renderOrders(container, initialStatus = 'all') {
               ${getIcon('download')}
               <span>Export CSV</span>
             </button>
+
+            <button id="bulk-delete-orders-btn" class="admin-btn" style="padding:7px 12px;font-size:12px;color:var(--error-text);border-color:#FECACA;background:var(--error-bg);" title="Permanently delete selected orders">
+              <span>Delete Selected</span>
+            </button>
           </div>
         </div>
       ` : ''}
@@ -326,8 +330,11 @@ export async function renderOrders(container, initialStatus = 'all') {
                 </td>
                 <td style="color:var(--text-secondary);font-size:13px;">${fmtDate(o.createdAt)}</td>
                 <td>
-                  <div style="display:flex;gap:6px;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button class="admin-btn order-view-btn" data-id="${o.id}" style="padding:5px 10px;font-size:12px;">View &amp; Update</button>
+                    ${preorder && o.status === 'confirmed' ? `
+                      <button class="admin-btn order-move-topack-btn" data-id="${o.id}" style="padding:5px 10px;font-size:12px;background:#18181B;color:#fff;border-color:#18181B;" title="Preorder item is physically ready — move to Fulfilment To Pack">Move to To Pack</button>
+                    ` : ''}
                     <a href="https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(`Hi ${o.customerName}, regarding your BEAR order ${o.orderNumber}`)}" target="_blank" rel="noopener noreferrer" class="admin-btn" style="padding:5px 10px;font-size:12px;color:var(--success-text);" title="Open WhatsApp (does not change order status)">WhatsApp</a>
                   </div>
                 </td>
@@ -455,11 +462,43 @@ export async function renderOrders(container, initialStatus = 'all') {
       showToast(`Exported ${selectedOrders.length} order(s) to CSV.`);
     });
 
+    container.querySelector('#bulk-delete-orders-btn')?.addEventListener('click', async () => {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return;
+      if (!confirm(`Permanently delete ${ids.length} selected order(s)? This cannot be undone.`)) return;
+      try {
+        await bulkDeleteOrders(ids);
+        selectedIds.clear();
+        showToast(`Deleted ${ids.length} order(s).`);
+        renderOrders(container, currentStatus);
+      } catch (err) {
+        showToast('Failed to delete selected orders: ' + err.message, 'error');
+      }
+    });
+
     // View & Update Modal
     container.querySelectorAll('.order-view-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const order = orders.find(x => x.id === btn.dataset.id);
         if (order) openOrderModal(order, () => renderOrders(container, currentStatus));
+      });
+    });
+
+    // Move confirmed preorder into Fulfilment -> To Pack
+    container.querySelectorAll('.order-move-topack-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        btn.disabled = true;
+        btn.textContent = 'Moving...';
+        try {
+          await updateOrderStatus(id, { status: 'processing' });
+          showToast('Preorder moved to Fulfilment → To Pack.');
+          renderOrders(container, currentStatus);
+        } catch (err) {
+          showToast('Failed to move preorder: ' + err.message, true);
+          btn.disabled = false;
+          btn.textContent = 'Move to To Pack';
+        }
       });
     });
   }
@@ -579,6 +618,17 @@ function openOrderModal(order, onUpdate) {
         <button type="submit" id="m-save-btn" class="admin-btn primary" style="justify-content:center;padding:10px;margin-top:6px;">
           Save Order Changes
         </button>
+
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:10px;margin-top:4px;border-top:1px solid var(--border-subtle);">
+          ${order.status !== 'cancelled' && order.status !== 'delivered' ? `
+            <button type="button" id="m-cancel-order-btn" class="admin-btn" style="padding:7px 12px;font-size:12px;color:var(--error-text);border-color:#FECACA;">
+              Cancel Order
+            </button>
+          ` : ''}
+          <button type="button" id="m-delete-order-btn" class="admin-btn" style="padding:7px 12px;font-size:12px;color:var(--error-text);border-color:#FECACA;background:var(--error-bg);">
+            Delete Order
+          </button>
+        </div>
       </div>
     </form>
   `);
@@ -615,6 +665,30 @@ function openOrderModal(order, onUpdate) {
       showToast('Couldn’t save changes. Try again.', 'error');
       btn.disabled = false;
       btn.textContent = 'Save Order Changes';
+    }
+  });
+
+  overlay.querySelector('#m-cancel-order-btn')?.addEventListener('click', async () => {
+    if (!confirm(`Cancel order ${order.orderNumber}?`)) return;
+    try {
+      await updateOrderStatus(order.id, { status: 'cancelled' });
+      showToast(`Order ${order.orderNumber} cancelled.`);
+      close();
+      onUpdate();
+    } catch (err) {
+      showToast('Failed to cancel order: ' + err.message, 'error');
+    }
+  });
+
+  overlay.querySelector('#m-delete-order-btn')?.addEventListener('click', async () => {
+    if (!confirm(`Permanently delete order ${order.orderNumber}? This cannot be undone.`)) return;
+    try {
+      await deleteOrder(order.id);
+      showToast(`Order ${order.orderNumber} deleted.`);
+      close();
+      onUpdate();
+    } catch (err) {
+      showToast('Failed to delete order: ' + err.message, 'error');
     }
   });
 }

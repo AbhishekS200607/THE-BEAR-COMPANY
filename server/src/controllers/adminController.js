@@ -297,6 +297,70 @@ export async function handleUpdateOrderStatus(req, res, next) {
   }
 }
 
+export async function handleDeleteOrder(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    const { data: currentOrder, error: fetchErr } = await supabaseAdmin
+      .from('orders')
+      .select('id, order_number, status, reservation_released_at')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchErr) throw fetchErr;
+    if (!currentOrder) {
+      return res.status(404).json({
+        success: false,
+        error: { message: 'Order not found' },
+      });
+    }
+
+    // Release pending inventory reservation before deleting if still active
+    if (currentOrder.status === 'pending_whatsapp' && !currentOrder.reservation_released_at) {
+      try {
+        await supabaseAdmin.rpc('cancel_pending_order', {
+          p_order_id: id,
+          p_reason: 'Admin deleted order',
+        });
+      } catch (rpcErr) {
+        console.warn('[AdminController] Pre-delete reservation release warning:', rpcErr.message);
+      }
+    }
+
+    // Clean up child rows safely in case foreign keys do not cascade
+    for (const table of ['order_timeline', 'coupon_redemptions', 'order_items']) {
+      try {
+        await supabaseAdmin.from(table).delete().eq('order_id', id);
+      } catch {}
+    }
+
+    const { error: deleteErr } = await supabaseAdmin
+      .from('orders')
+      .delete()
+      .eq('id', id);
+
+    if (deleteErr) throw deleteErr;
+
+    await logAdminAction({
+      adminId: req.user?.id,
+      action: 'DELETE_ORDER',
+      targetEntity: 'orders',
+      targetId: id,
+      changes: { orderNumber: currentOrder.order_number, previousStatus: currentOrder.status },
+      ipAddress: req.ip,
+    });
+
+    return successResponse(
+      res,
+      { id, orderNumber: currentOrder.order_number },
+      200,
+      'Order deleted permanently'
+    );
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function handleGetInventory(req, res, next) {
   try {
     const { data, error } = await supabaseAdmin

@@ -8,6 +8,7 @@ import {
   handleGetDashboard,
   handleGetOrders,
   handleUpdateOrderStatus,
+  handleDeleteOrder,
   handleGetInventory,
   handleUpdateInventory,
   handleBulkImportInventory,
@@ -249,6 +250,7 @@ router.get('/dashboard', requirePermission(PERMISSIONS.ANALYTICS_READ), handleGe
 // 2. Orders
 router.get('/orders', requirePermission(PERMISSIONS.ORDERS_READ), handleGetOrders);
 router.patch('/orders/:id/status', requirePermission(PERMISSIONS.ORDERS_WRITE), validate(updateOrderStatusSchema), handleUpdateOrderStatus);
+router.delete('/orders/:id', requirePermission(PERMISSIONS.ORDERS_WRITE), handleDeleteOrder);
 
 // 3. Inventory
 router.get('/inventory', requirePermission(PERMISSIONS.INVENTORY_READ), handleGetInventory);

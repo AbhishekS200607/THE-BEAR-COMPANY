@@ -288,9 +288,16 @@ describe('BEAR Transactional Email & Cryptographic OTP System Tests (Isolated)',
 
     assert.ok(html.includes('BlueDart Air Express'), 'Must display carrier name');
     assert.ok(html.includes('BLUEDART-88291039'), 'Must display AWB/tracking number');
-    assert.ok(html.includes(shipmentData.trackingUrl), 'Must include courier tracking link');
-    assert.ok(html.includes(shipmentData.storeTrackingUrl), 'Must include store tracking link');
+    assert.ok(html.includes(shipmentData.trackingUrl), 'Must include primary tracking link');
+    assert.ok(html.includes('Track your order'), 'Must include single CTA button');
+    assert.ok(!html.includes('mailto:'), 'Must not include support mailto link');
     assert.ok(text.includes('BLUEDART-88291039'), 'Plain-text version must include tracking number');
+
+    const { html: fallbackHtml } = renderShipmentDispatchedEmail({
+      ...shipmentData,
+      trackingUrl: null,
+    });
+    assert.ok(fallbackHtml.includes(shipmentData.storeTrackingUrl), 'Must fall back to store tracking link when courier URL is absent');
   });
 
   test('6. Admin diagnostic email renders correctly with audit timestamp', () => {
