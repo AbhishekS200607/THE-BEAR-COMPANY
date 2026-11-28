@@ -3,7 +3,7 @@
  * Dynamic BlueDart Air Express logistics tracker & Indian PIN code serviceability checker.
  */
 
-import { getDemoOrders } from '../services/accountService.js';
+import { getDemoOrders, getDemoUser, hasAuth } from '../services/accountService.js';
 import { formatCurrency } from '../utils/formatCurrency.js';
 import { showToast } from '../components/toast.js';
 import { API_V1 } from '../config/api.js';
@@ -373,30 +373,56 @@ export function render(container) {
     }
   });
 
-  // Prefill order reference safely from URL query parameter if present (#/track-order?orderNumber=BEAR-...)
-  // Strictly leaves phone number empty to preserve two-factor customer tracking security
-  try {
-    const hash = window.location.hash || '';
-    const qIndex = hash.indexOf('?');
-    const searchParams = qIndex !== -1
-      ? new URLSearchParams(hash.substring(qIndex))
-      : new URLSearchParams(window.location.search);
-    const paramOrderNumber = searchParams.get('orderNumber');
-    if (paramOrderNumber) {
-      const orderInput = page.querySelector('#track-order-id');
-      if (orderInput) {
-        orderInput.value = paramOrderNumber.trim();
-        setTimeout(() => {
-          page.querySelector('#track-phone')?.focus();
-        }, 150);
-      }
-    }
-  } catch {
-    // Non-blocking fallback
-  }
-
   container.innerHTML = '';
   container.appendChild(page);
+
+  // Prefill order reference and, for signed-in users or current-session receipts, prefill phone & auto-locate
+  (async () => {
+    try {
+      const hash = window.location.hash || '';
+      const qIndex = hash.indexOf('?');
+      const searchParams = qIndex !== -1
+        ? new URLSearchParams(hash.substring(qIndex))
+        : new URLSearchParams(window.location.search);
+      const paramOrderNumber = (searchParams.get('orderNumber') || '').trim();
+      const orderInputEl = page.querySelector('#track-order-id');
+      const phoneInputEl = page.querySelector('#track-phone');
+
+      if (paramOrderNumber && orderInputEl) {
+        orderInputEl.value = paramOrderNumber;
+      }
+
+      let prefilledPhone = '';
+      try {
+        const rawPrefill = sessionStorage.getItem('bear_track_prefill');
+        if (rawPrefill) {
+          sessionStorage.removeItem('bear_track_prefill');
+          const parsed = JSON.parse(rawPrefill);
+          if (parsed?.orderNumber === paramOrderNumber && parsed?.phone) {
+            prefilledPhone = String(parsed.phone).replace(/[^0-9]/g, '').slice(-10);
+          }
+        }
+      } catch {}
+
+      if (!prefilledPhone && paramOrderNumber && hasAuth()) {
+        const user = await getDemoUser().catch(() => null);
+        if (user?.phone) {
+          prefilledPhone = String(user.phone).replace(/[^0-9]/g, '').slice(-10);
+        }
+      }
+
+      if (prefilledPhone.length === 10 && phoneInputEl) {
+        phoneInputEl.value = prefilledPhone;
+        if (paramOrderNumber) {
+          trackForm?.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+      } else if (paramOrderNumber) {
+        setTimeout(() => phoneInputEl?.focus(), 150);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  })();
 }
 
 export default { render };

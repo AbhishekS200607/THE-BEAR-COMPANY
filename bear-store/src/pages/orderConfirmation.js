@@ -198,7 +198,7 @@ export async function render(container, orderData = null) {
         <p class="font-headline text-xs font-bold uppercase tracking-wider text-zinc-950">Delivery &amp; Shipping: <span class="text-zinc-700">${order.eta || 'Confirmed on WhatsApp'}</span></p>
         <p class="text-[11px] text-zinc-500 mt-0.5">We ship through standard courier partners such as DTDC. We’ll confirm delivery availability, shipping charges, and estimated timing for your PIN code on WhatsApp. Tracking details are shared after dispatch.</p>
       </div>
-      <a href="#track-order" class="shrink-0 px-3 py-1.5 rounded-full border border-zinc-300 text-zinc-700 font-headline text-[11px] font-bold uppercase tracking-wider hover:border-black hover:text-black transition-colors">
+      <a href="#track-order?orderNumber=${encodeURIComponent(orderRef)}" id="oc-track-btn" class="shrink-0 px-3 py-1.5 rounded-full border border-zinc-300 text-zinc-700 font-headline text-[11px] font-bold uppercase tracking-wider hover:border-black hover:text-black transition-colors">
         Track
       </a>
     </div>
@@ -315,6 +315,13 @@ export async function render(container, orderData = null) {
 
   container.innerHTML = '';
   container.appendChild(page);
+  page.querySelector('#oc-track-btn')?.addEventListener('click', () => {
+    try {
+      if (orderRef && phoneForLookup.length === 10) {
+        sessionStorage.setItem('bear_track_prefill', JSON.stringify({ orderNumber: orderRef, phone: phoneForLookup }));
+      }
+    } catch {}
+  });
 }
 
 export default { render };

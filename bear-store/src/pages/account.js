@@ -86,7 +86,7 @@ export async function render(container) {
   function getSectionContent(id) {
     const wishlistIds = getWishlist();
     if (ordersError && ['dashboard', 'orders', 'cancellations'].includes(id)) {
-      return `<div class="p-8 text-center">Couldn’t load orders <button id="retry-orders" class="underline font-bold">Retry</button></div>`;
+      return `<div class="p-8 text-center">Couldnï¿½t load orders <button id="retry-orders" class="underline font-bold">Retry</button></div>`;
     }
     const wishlistedProducts = activeProducts.filter((p) => wishlistIds.includes(p.id));
 
@@ -165,7 +165,7 @@ export async function render(container) {
 
                     <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2">
                       <span class="font-headline text-xs font-bold text-zinc-950">${formatCurrency(order.total)}</span>
-                      <a href="#track-order" class="px-3 py-1 rounded-full bg-black text-white text-[10px] font-bold uppercase tracking-wider hover:bg-zinc-800 no-underline transition-colors">
+                      <a href="#track-order?orderNumber=${encodeURIComponent(order.orderNumber || order.id)}" class="px-3 py-1 rounded-full bg-black text-white text-[10px] font-bold uppercase tracking-wider hover:bg-zinc-800 no-underline transition-colors">
                         Track Order
                       </a>
                     </div>
@@ -271,7 +271,7 @@ export async function render(container) {
                           ? `<button class="order-cancel-btn px-3 py-1 rounded-full border border-red-200 text-red-600 text-[11px] font-bold hover:bg-red-50 cursor-pointer transition-colors" data-order-id="${order.id || order.orderNumber}">Cancel Order</button>`
                           : ''
                       }
-                      <a href="#track-order" class="px-3 py-1 rounded-full bg-black text-white text-[11px] font-bold hover:bg-zinc-800 no-underline transition-colors">Track Order</a>
+                      <a href="#track-order?orderNumber=${encodeURIComponent(order.orderNumber || order.id)}" class="px-3 py-1 rounded-full bg-black text-white text-[11px] font-bold hover:bg-zinc-800 no-underline transition-colors">Track Order</a>
                     </div>
                   </div>
                 </div>
@@ -465,7 +465,7 @@ export async function render(container) {
         return `
           <div class="account-section-title font-headline text-xl font-bold text-zinc-900 mb-4">Help & Support</div>
           <div class="space-y-2">
-            <a href="#track-order" class="w-full text-left p-3.5 rounded-none sm:rounded-sm border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium flex items-center justify-between no-underline text-zinc-900">
+            <a href="#track-order${orders[0] ? `?orderNumber=${encodeURIComponent(orders[0].orderNumber || orders[0].id)}` : ''}" class="w-full text-left p-3.5 rounded-none sm:rounded-sm border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium flex items-center justify-between no-underline text-zinc-900">
               <span>Track my active order</span>
               <span>â†’</span>
             </a>
